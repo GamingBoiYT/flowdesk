@@ -29,7 +29,9 @@ class BinanceFeed {
   constructor(m, opts) {
     this.m = m; this.opts = opts; this.code = m.sym.code; this.fut = m.sym.venue === 'binance-futures';
     this.rest = this.fut ? 'https://fapi.binance.com/fapi/v1/' : 'https://data-api.binance.vision/api/v3/';
-    this.wsBase = this.fut ? 'wss://fstream.binance.com/stream?streams=' : 'wss://data-stream.binance.vision/stream?streams=';
+    // Binance futures now serves trades on /market and the order book on /public
+    this.wsTrades = this.fut ? 'wss://fstream.binance.com/market/stream?streams=' : 'wss://data-stream.binance.vision/stream?streams=';
+    this.wsBook = this.fut ? 'wss://fstream.binance.com/public/stream?streams=' : null;
     this.firstLive = null; this.lastId = null; this.histLastId = -1;
   }
   async get(path) {
@@ -57,12 +59,13 @@ class BinanceFeed {
   }
   // detailed trades the server doesn't have: the last minute or two, or a short window when there is no server history
   fillDetail(srv) {
-    const m = this.m, start = srv && m.srv ? m.srv.end : Date.now() - (m.tf < 6e4 ? Math.min(1, this.opts.backfillH) : this.opts.backfillH) * 36e5;
+    // with recorded history only the last stretch is downloaded here (at most 45 minutes); klines cover any older gap
+    const m = this.m, start = srv && m.srv ? Math.max(m.srv.end, Date.now() - 45 * 6e4) : Date.now() - (m.tf < 6e4 ? Math.min(1, this.opts.backfillH) : this.opts.backfillH) * 36e5;
     if (!srv && this.opts.backfillH <= 0) return;
     if (m.T.length && m.T[0] <= start + 1000) return;
     this.backfill(start).catch(e => this.alive && this.m.setStatus('History: ' + e.message));
   }
-  stop() { this.alive = false; if (this.ws) { this.ws.onclose = null; this.ws.close(); } }
+  stop() { this.alive = false; for (const w of [this.ws, this.ws2]) if (w) { w.onclose = null; w.close(); } }
   async setTf() { const [, srv] = await Promise.all([this.loadKlines(), loadServer(this)]); if (this.alive) this.fillDetail(srv); }
   async loadKlines() {
     const iv = BN_IV[this.m.tf];
@@ -71,8 +74,15 @@ class BinanceFeed {
     if (this.alive) this.m.setKlines(a.map(k => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5], bv: +k[9], sv: +k[5] - +k[9], n: k[8] })));
   }
   open() {
-    const s = this.code.toLowerCase(), ws = new WebSocket(`${this.wsBase}${s}@aggTrade/${s}@depth@100ms`);
+    const s = this.code.toLowerCase();
+    for (const w of [this.ws, this.ws2]) if (w) { w.onclose = null; try { w.close(); } catch { /* closed */ } }
+    const ws = new WebSocket(this.wsBook ? `${this.wsTrades}${s}@aggTrade` : `${this.wsTrades}${s}@aggTrade/${s}@depth@100ms`);
     this.ws = ws;
+    if (this.wsBook) {
+      const wb = this.ws2 = new WebSocket(`${this.wsBook}${s}@depth@100ms`);
+      wb.onmessage = e => { const d = JSON.parse(e.data).data; if (d && d.e === 'depthUpdate') this.onDepth(d); };
+      wb.onclose = () => { if (this.alive && this.ws2 === wb) setTimeout(() => { if (this.alive && this.ws2 === wb) { this.ws2 = null; this.open(); this.syncBook(); } }, 2000); };
+    }
     ws.onopen = () => { this.m.connected = true; this.m.setStatus('Live'); };
     ws.onmessage = e => {
       const d = JSON.parse(e.data).data; if (!d) return;
