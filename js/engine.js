@@ -12,6 +12,8 @@ export class Market {
     this.heatBook = null;                           // optional wider (coarser) book used only for the heatmap
     this.heat = [];
     this.secs = [];                                 // per-second aggressive buy / sell volume
+    this.srv = null; this.srvBig = [];                // recorded history from FlowDesk's server
+    this.heatLayer = null;
     this.version = 0; this.bookVersion = 0; this.status = 'Connecting'; this.connected = false;
     this.last = NaN; this.histNote = '';
     this.onChange = () => {};
@@ -19,7 +21,7 @@ export class Market {
   get keepUsd() { return (this.set.big || this.sym.big) * 0.2; }
   setStatus(s) { this.status = s; this.onChange('status'); }
   setTf(tf) { this.tf = tf; this.rebuild(); }
-  setRow(r) { this.row = r; this.rebuild(); this.heat = []; }
+  setRow(r) { this.row = r; this.rebuild(); this.heat = []; if (this.heatLayer) this.heatLayer.reset(r); }
   setKlines(arr) { this.kl = arr; if (!Number.isFinite(this.last) && arr.length) this.last = arr[arr.length - 1].c; this.rebuild(); }
 
   // ---- bars -------------------------------------------------------------------------------
@@ -39,13 +41,31 @@ export class Market {
     if (s > 0) b.bv += q; else b.sv += q;
     if (b.fp) { const k = Math.floor(p / this.row + 1e-9), r = b.fp.get(k); if (r) r[s > 0 ? 1 : 0] += q; else b.fp.set(k, s > 0 ? [0, q] : [q, 0]); }
   }
+  // recorded server history for the current timeframe
+  setServer(h, big) {
+    this.srv = h && h.bars.length ? h : null; this.srvBig = big || [];
+    if (this.srv && Number.isFinite(this.srv.bars[this.srv.bars.length - 1].c) && !Number.isFinite(this.last)) this.last = this.srv.bars[this.srv.bars.length - 1].c;
+    this.recomputeBig(); this.rebuild();
+  }
   rebuild() {
-    const tf = this.tf, bars = [], T = this.T;
-    const cov = T.length ? Math.ceil(T[0] / tf) * tf : Infinity; // first bar fully covered by stored trades
+    const tf = this.tf, bars = [], T = this.T, S = this.srv && this.srv.bars.length && tf >= 6e4 ? this.srv : null;
+    const cov = S ? S.bars[0].t : T.length ? Math.ceil(T[0] / tf) * tf : Infinity; // first bar fully covered by detailed data
     for (const k of this.kl) { if (k.t >= cov) break; bars.push({ ...k, fp: null }); }
-    let b = null;
+    if (S) {
+      const k = Math.max(1, Math.round(this.row / S.row));
+      for (const sb of S.bars) {
+        const prev = bars[bars.length - 1];
+        if (prev && sb.t <= prev.t) continue;
+        if (prev && sb.t > prev.t + tf) { const gap = Math.min(Math.round((sb.t - prev.t) / tf) - 1, 3000); for (let g = 1; g <= gap; g++) bars.push({ t: prev.t + g * tf, o: prev.c, h: prev.c, l: prev.c, c: prev.c, v: 0, bv: 0, sv: 0, n: 0, fp: new Map() }); }
+        const fp = new Map();
+        for (const [ri, s, q] of sb.rows) { const key = Math.floor(ri / k), o = fp.get(key); if (o) { o[0] += s; o[1] += q; } else fp.set(key, [+s, +q]); }
+        bars.push({ t: sb.t, o: sb.o, h: sb.h, l: sb.l, c: sb.c, v: sb.v, bv: sb.bv, sv: sb.sv, n: sb.n, fp });
+      }
+    }
+    const from = S ? S.end : cov;
+    let b = S ? bars[bars.length - 1] : null;
     for (let i = 0; i < T.length; i++) {
-      if (T[i] < cov) continue;
+      if (T[i] < from) continue;
       const bt = Math.floor(T[i] / tf) * tf;
       if (!b || bt > b.t) b = this._newBar(bars, bt, this.P[i]);
       this._add(b, this.P[i], this.Q[i], this.S[i]);
@@ -74,6 +94,7 @@ export class Market {
     this.T = Array.from(idx, i => T[i]); this.P = Array.from(idx, i => P[i]);
     this.Q = Array.from(idx, i => Q[i]); this.S = Array.from(idx, i => S[i]);
     if (this.T.length > MAX_TRADES) this._trimTrades();
+    this.last = this.P[this.P.length - 1];
     this.recomputeBig(); this.rebuild();
   }
   _trimTrades() {
@@ -101,8 +122,9 @@ export class Market {
     }
   }
   recomputeBig() {
-    this.big = []; this.cur = null;
-    for (let i = 0; i < this.T.length; i++) this._bigMerge(this.T[i], this.P[i], this.Q[i], this.S[i]);
+    const end = this.srv ? this.srv.end : -Infinity;
+    this.big = this.srvBig.filter(o => o.t < end); this.cur = null;
+    for (let i = 0; i < this.T.length; i++) if (this.T[i] >= end) this._bigMerge(this.T[i], this.P[i], this.Q[i], this.S[i]);
   }
 
   // ---- buyer / seller domination ------------------------------------------------------
@@ -152,8 +174,10 @@ export class Market {
       const exact = (p, q) => { const r = Math.floor(p / row + 1e-9) - lo; if (r < 0 || r >= n) return; if (!touched.has(r)) { touched.add(r); arr[r] = 0; } arr[r] += q; };
       for (const [p, q] of fine.b) exact(p, q); for (const [p, q] of fine.a) exact(p, q);
     }
-    this.heat.push({ t: Date.now(), lo, a: arr, bid: this.bestBid(), ask: this.bestAsk() });
+    const snap = { t: Date.now(), lo, a: arr, bid: this.bestBid(), ask: this.bestAsk() };
+    this.heat.push(snap);
     if (this.heat.length > maxCols) this.heat.splice(0, this.heat.length - maxCols);
+    if (this.heatLayer) this.heatLayer.add(snap, mid, this.heat);
   }
   tick() { // called every second
     if (this.cur && Date.now() - this.cur.t > 300) { this._flushBig(); this.onChange('big'); }

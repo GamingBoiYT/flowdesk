@@ -1,7 +1,21 @@
-// Exchange connections. All public data: no account, no key, no server in between.
+// Exchange connections. All public data: no account, no key. Recorded history comes from FlowDesk's own server.
+import { history, bigTrades, RECORDED } from './server.js';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const BN_IV = { 1e3: '1s', 6e4: '1m', 18e4: '3m', 3e5: '5m', 9e5: '15m', 18e5: '30m', 36e5: '1h', 144e5: '4h', 864e5: '1d' };
 const HL_IV = { 6e4: '1m', 18e4: '3m', 3e5: '5m', 9e5: '15m', 18e5: '30m', 36e5: '1h', 144e5: '4h', 864e5: '1d' };
+
+// recorded history for the current timeframe (1-minute and slower); returns true when it loaded
+async function loadServer(feed) {
+  const m = feed.m, tf = m.tf;
+  if (!RECORDED.has(m.sym.id) || tf < 6e4) { m.setServer(null, []); return false; }
+  const span = feed.opts.span(tf), since = Math.floor((Date.now() - span) / 6e4) * 6e4;
+  try {
+    const thr = (m.set.big || m.sym.big) * 0.2;
+    const [h, big] = await Promise.all([history(m.sym.id, tf, since), bigTrades(m.sym.id, since, thr)]);
+    if (!feed.alive || m.tf !== tf) return false;
+    m.setServer(h.bars.length ? h : null, big); return h.bars.length > 0;
+  } catch { m.srvNote = 'History server unreachable — using live data only'; return false; }
+}
 
 export function makeFeed(market, opts) {
   const v = market.sym.venue;
@@ -35,14 +49,21 @@ class BinanceFeed {
   }
   async start() {
     this.alive = true;
-    this.m.setStatus('Loading candles');
-    try { await this.loadKlines(); } catch (e) { if (!this.alive) return; this.m.setStatus(e.message); }
+    this.m.setStatus('Loading history');
+    const [, srv] = await Promise.all([this.loadKlines().catch(e => { if (this.alive) this.m.setStatus(e.message); }), loadServer(this)]);
     if (!this.alive) return;
-    this.open(); this.syncBook();
-    if (this.opts.backfillH > 0) this.backfill().catch(e => this.alive && this.m.setStatus('History: ' + e.message));
+    this.m.setStatus('Connecting live feed'); this.open(); this.syncBook();
+    this.fillDetail(srv);
+  }
+  // detailed trades the server doesn't have: the last minute or two, or a short window when there is no server history
+  fillDetail(srv) {
+    const m = this.m, start = srv && m.srv ? m.srv.end : Date.now() - (m.tf < 6e4 ? Math.min(1, this.opts.backfillH) : this.opts.backfillH) * 36e5;
+    if (!srv && this.opts.backfillH <= 0) return;
+    if (m.T.length && m.T[0] <= start + 1000) return;
+    this.backfill(start).catch(e => this.alive && this.m.setStatus('History: ' + e.message));
   }
   stop() { this.alive = false; if (this.ws) { this.ws.onclose = null; this.ws.close(); } }
-  async setTf() { await this.loadKlines(); }
+  async setTf() { const [, srv] = await Promise.all([this.loadKlines(), loadServer(this)]); if (this.alive) this.fillDetail(srv); }
   async loadKlines() {
     const iv = BN_IV[this.m.tf];
     if (!iv || (iv === '1s' && this.fut)) { this.m.setKlines([]); return; }
@@ -52,7 +73,7 @@ class BinanceFeed {
   open() {
     const s = this.code.toLowerCase(), ws = new WebSocket(`${this.wsBase}${s}@aggTrade/${s}@depth@100ms`);
     this.ws = ws;
-    ws.onopen = () => { this.m.connected = true; if (!/Loading/.test(this.m.status)) this.m.setStatus('Live'); };
+    ws.onopen = () => { this.m.connected = true; this.m.setStatus('Live'); };
     ws.onmessage = e => {
       const d = JSON.parse(e.data).data; if (!d) return;
       if (d.e === 'aggTrade') {
@@ -105,8 +126,12 @@ class BinanceFeed {
     setTimeout(() => { this.resyncing = false; if (this.alive) this.syncBook(); }, ms);
   }
   // ---- past trades for the footprint, downloaded page by page
-  async backfill() {
-    const H = this.opts.backfillH, start = Date.now() - H * 36e5, gap = this.fut ? 520 : 70;
+  async backfill(start) {
+    if (this.backfilling) return; this.backfilling = true;
+    try { await this._backfill(start); } finally { this.backfilling = false; }
+  }
+  async _backfill(start) {
+    const gap = this.fut ? 520 : 70;
     const out = { t: [], p: [], q: [], s: [] };
     let a = await this.get(`aggTrades?symbol=${this.code}&startTime=${start}&endTime=${start + 3599e3}&limit=1000`);
     let lastId = null;
@@ -125,6 +150,7 @@ class BinanceFeed {
     }
     if (!this.alive) return;
     if (this.firstLive == null && lastId != null) this.histLastId = lastId;
+    if (this.m.T.length && out.t.length) { const first = this.m.T[0]; const keep = out.t.findIndex(t => t >= first); if (keep >= 0) for (const k of ['t', 'p', 'q', 's']) out[k].length = keep; }
     this.m.histNote = ''; this.m.mergeTrades(out); this.m.setStatus(this.m.connected ? 'Live' : this.m.status);
   }
   async fillGap(from, to) {
@@ -158,14 +184,14 @@ class HyperliquidFeed {
     throw new Error('Cannot reach Hyperliquid');
   }
   async start() {
-    this.alive = true; this.m.setStatus('Loading candles');
-    try { await this.loadKlines(); } catch (e) { if (!this.alive) return; this.m.setStatus(e.message); }
+    this.alive = true; this.m.setStatus('Loading history');
+    const [, srv] = await Promise.all([this.loadKlines().catch(e => { if (this.alive) this.m.setStatus(e.message); }), loadServer(this)]);
     if (!this.alive) return;
-    this.m.histNote = 'Footprint and delta build from the moment you open this market (Hyperliquid has no trade history download)';
+    if (!srv) this.m.histNote = 'Footprint builds from now on (no recorded history for this market)';
     this.open(); if (this.m.sym.heatSig) this.openHeat();
   }
   stop() { this.alive = false; for (const w of [this.ws, this.ws2]) if (w) { w.onclose = null; w.close(); } clearInterval(this.ping); }
-  async setTf() { await this.loadKlines(); }
+  async setTf() { await Promise.all([this.loadKlines(), loadServer(this)]); }
   async loadKlines() {
     const iv = HL_IV[this.m.tf]; if (!iv) { this.m.setKlines([]); return; }
     const end = Date.now(), a = await this.post({ type: 'candleSnapshot', req: { coin: this.coin, interval: iv, startTime: end - 1000 * this.m.tf, endTime: end } });

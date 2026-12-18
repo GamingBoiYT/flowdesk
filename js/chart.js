@@ -2,9 +2,11 @@
 import { STUDY_MAP } from './studies.js';
 
 const C = {
-  bg: '#0d1015', grid: '#1a1f27', axis: '#8b93a1', text: '#c9ced6', up: '#22b07d', dn: '#e5484d',
-  upF: 'rgba(34,176,125,', dnF: 'rgba(229,72,77,', cross: '#5d6573',
+  bg: '#0E0E0D', grid: '#1A1917', axis: '#8E877A', text: '#EEE7D8', up: '#3DBB8A', dn: '#E5574D',
+  upF: 'rgba(61,187,138,', dnF: 'rgba(229,87,77,', cross: '#5C574D', line: '#26241F', tile: '#1B1A18', amber: '#F2B53A',
 };
+const MONO = (px, w = 500) => `${w} ${px}px "Roboto Mono Variable", ui-monospace, Menlo, monospace`;
+const SANS = (px, w = 500) => `${w} ${px}px "Inter Variable", system-ui, sans-serif`;
 export const COLORS = C;
 
 export class Chart {
@@ -14,7 +16,7 @@ export class Chart {
     this.mouse = null; this.dirty = true; this.cache = new Map(); this.lastDraw = 0;
     this.heatImg = document.createElement('canvas'); this.heatKey = '';
     this.bind();
-    const loop = () => { requestAnimationFrame(loop); const now = performance.now(); if (this.dirty && now - this.lastDraw > (app.lowPower ? 90 : 45)) { this.dirty = false; this.lastDraw = now; this.draw(); } };
+    const loop = () => { requestAnimationFrame(loop); const now = performance.now(), gap = this.active || this.mom ? 0 : app.lowPower ? 120 : 45; if (this.dirty && now - this.lastDraw >= gap) { this.dirty = false; this.lastDraw = now; this.draw(); } };
     requestAnimationFrame(loop);
   }
   get m() { return this.app.market; }
@@ -22,7 +24,7 @@ export class Chart {
 
   // ---------------------------------------------------------------- layout
   layout() {
-    const d = devicePixelRatio || 1, r = this.cv.getBoundingClientRect(), W = Math.max(50, r.width), H = Math.max(50, r.height);
+    const d = Math.min(2, devicePixelRatio || 1), r = this.cv.getBoundingClientRect(), W = Math.max(50, r.width), H = Math.max(50, r.height);
     if (this.cv.width !== Math.round(W * d) || this.cv.height !== Math.round(H * d)) { this.cv.width = Math.round(W * d); this.cv.height = Math.round(H * d); }
     this.g.setTransform(d, 0, 0, d, 0, 0);
     const axisW = W < 500 ? 54 : 66, timeH = 18;
@@ -65,7 +67,7 @@ export class Chart {
     g.fillStyle = C.bg; g.fillRect(0, 0, this.W, this.H);
     if (!m) return;
     const B = m.bars;
-    if (!B.length) { g.fillStyle = C.axis; g.font = '13px system-ui'; g.fillText(m.status || 'Loading…', 20, 40); return; }
+    if (!B.length) { g.fillStyle = C.axis; g.font = SANS(13); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(m.status || 'Loading…', this.W / 2, this.H / 2); return; }
     const right = this.app.set.rightBars ?? 8;
     if (this.follow || this.end == null) this.end = B.length - 1 + right;
     this.end = Math.max(5, Math.min(this.end, B.length - 1 + this.pw / this.bw - 5));
@@ -107,15 +109,15 @@ export class Chart {
       const pad = (hi - lo) * 0.06; p.min = lo - pad; p.max = hi + pad;
       g.save(); g.beginPath(); g.rect(0, p.top, this.W, p.h); g.clip();
       g.fillStyle = C.bg; g.fillRect(0, p.top, this.W, p.h);
-      g.fillStyle = '#232934'; g.fillRect(0, p.top, this.W, 1);
+      g.fillStyle = C.line; g.fillRect(0, p.top, this.W, 1);
       g.save(); g.beginPath(); g.rect(0, p.top, this.pw, p.h); g.clip();
       this.grid(p, false);
       if (r) this.safeDraw(d, { ...env, pane: p }, r, st);
       g.restore();
       this.axisLabels(p, d.dp ?? null);
-      g.fillStyle = C.axis; g.font = '11px system-ui'; g.textAlign = 'left'; g.textBaseline = 'top';
+      g.fillStyle = C.axis; g.font = SANS(10.5, 600); g.textAlign = 'left'; g.textBaseline = 'top';
       const info = r && d.info ? d.info(r, Math.min(i1, this.crossIdx ?? B.length - 1), st.p) : '';
-      g.fillText(`${st.name || d.name}${st.err ? '  ⚠ ' + st.err : ''}  ${info}`, 6, p.top + 3);
+      const nm = (st.name || d.name).toUpperCase(), nw = g.measureText(nm).width; g.fillText(nm, 8, p.top + 5); g.fillStyle = C.text; g.font = MONO(10.5); g.fillText(`${st.err ? 'error: ' + st.err : info}`, 18 + nw, p.top + 5);
       g.restore();
     }
     this.axisLabels(mp, m.sym.dp);
@@ -136,8 +138,8 @@ export class Chart {
   fmt(v, dp) { if (!Number.isFinite(v)) return ''; const a = Math.abs(v); if (dp == null) dp = a >= 1000 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 4; return v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp }); }
   axisLabels(p, dp) {
     const g = this.g; g.fillStyle = C.bg; g.fillRect(this.pw, p.top, this.axisW, p.h);
-    g.fillStyle = '#232934'; g.fillRect(this.pw, p.top, 1, p.h);
-    g.fillStyle = C.axis; g.font = '11px system-ui'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillStyle = C.line; g.fillRect(this.pw, p.top, 1, p.h);
+    g.fillStyle = C.axis; g.font = MONO(10.5); g.textAlign = 'left'; g.textBaseline = 'middle';
     const tk = this.ticks(p.min, p.max, Math.max(2, Math.floor(p.h / (p === this.main ? 60 : 30)))), step = tk.length > 1 ? tk[1] - tk[0] : 1;
     const sdp = dp ?? Math.max(0, Math.min(4, Math.ceil(-Math.log10(step) + 0.001)));
     for (const v of tk) {
@@ -145,7 +147,7 @@ export class Chart {
     }
     if (p === this.main) {
       const m = this.m, L = m.bars[m.bars.length - 1], y = p.y(L.c);
-      if (y > p.top && y < p.top + p.h) { g.fillStyle = L.c >= L.o ? C.up : C.dn; g.fillRect(this.pw, y - 8, this.axisW, 16); g.fillStyle = '#fff'; g.fillText(this.fmt(L.c, m.sym.dp), this.pw + 4, y); }
+      if (y > p.top && y < p.top + p.h) { g.fillStyle = L.c >= L.o ? C.up : C.dn; g.fillRect(this.pw + 1, y - 9, this.axisW - 1, 18); g.fillStyle = '#0E0E0D'; g.font = MONO(10.5, 650); g.fillText(this.fmt(L.c, m.sym.dp), this.pw + 5, y); }
     }
   }
   compact(v, dp, main = false) {
@@ -160,8 +162,8 @@ export class Chart {
   }
   timeAxis() {
     const g = this.g, B = this.m.bars, y = this.timeY; g.fillStyle = C.bg; g.fillRect(0, y, this.W, this.H - y);
-    g.fillStyle = '#232934'; g.fillRect(0, y, this.W, 1);
-    g.fillStyle = C.axis; g.font = '11px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = C.line; g.fillRect(0, y, this.W, 1);
+    g.fillStyle = C.axis; g.font = MONO(10.5); g.textAlign = 'center'; g.textBaseline = 'middle';
     const step = Math.max(1, Math.round(110 / this.bw)), daily = this.m.tf >= 864e5;
     for (let i = this.i0 - (this.i0 % step); i <= this.i1; i += step) {
       if (i < 0) continue; const d = new Date(B[i].t), x = this.x(i);
@@ -170,14 +172,14 @@ export class Chart {
     }
   }
   legend(studies, res) {
-    if (this.app.set.legend === false) return;
-    const g = this.g; g.font = '11px system-ui'; g.textAlign = 'left'; g.textBaseline = 'top';
-    let y = 4; const i = Math.min(this.i1, this.crossIdx ?? this.m.bars.length - 1);
+    if (this.app.set.legend === false || this.app.phone) return;
+    const g = this.g; g.font = SANS(11, 550); g.textAlign = 'left'; g.textBaseline = 'top';
+    let y = 6; const i = Math.min(this.i1, this.crossIdx ?? this.m.bars.length - 1);
     for (const s of studies) {
       const d = STUDY_MAP[s.id]; if (d.pane !== 'main' || d.noLegend) continue;
       const r = res.get(s.uid), txt = `${s.name || d.name}${s.err ? '  ⚠ ' + s.err : ''}  ${r && d.info ? d.info(r, i, s.p) : ''}`;
-      g.fillStyle = 'rgba(13,16,21,.65)'; g.fillRect(4, y - 1, g.measureText(txt).width + 6, 14);
-      g.fillStyle = s.p.color || C.text; g.fillText(txt, 7, y); y += 14;
+      g.fillStyle = 'rgba(14,14,13,.72)'; g.fillRect(6, y - 2, g.measureText(txt).width + 10, 16);
+      g.fillStyle = s.p.color || C.text; g.fillText(txt, 11, y); y += 17;
     }
   }
 
@@ -189,7 +191,7 @@ export class Chart {
     if (style === 'auto') mode = this.bw >= 64 ? 'footprint' : this.bw >= 14 ? 'cluster' : 'candles';
     if (mode === 'none') return;
     if (mode === 'line') {
-      g.strokeStyle = '#d6dae0'; g.lineWidth = 1.5; g.beginPath();
+      g.strokeStyle = C.text; g.lineWidth = 1.5; g.beginPath();
       for (let i = this.i0; i <= this.i1; i++) { const x = this.x(i), y = p.y(B[i].c); i === this.i0 ? g.moveTo(x, y) : g.lineTo(x, y); }
       g.stroke(); g.lineWidth = 1; return;
     }
@@ -221,7 +223,7 @@ export class Chart {
       g.fillStyle = (d >= 0 ? C.upF : C.dnF) + (0.18 + 0.75 * t).toFixed(2) + ')';
       g.fillRect(x - w / 2, y1, w * (0.25 + 0.75 * t), Math.max(1, y2 - y1 - (y2 - y1 > 3 ? 1 : 0)));
     }
-    if (poc != null) { g.strokeStyle = '#f0c040'; g.strokeRect(x - w / 2, p.y((poc + 1) * size), w, Math.max(1, p.y(poc * size) - p.y((poc + 1) * size))); }
+    if (poc != null) { g.strokeStyle = C.amber; g.strokeRect(x - w / 2, p.y((poc + 1) * size), w, Math.max(1, p.y(poc * size) - p.y((poc + 1) * size))); }
     this.bodyMark(b, x, w);
   }
   bodyMark(b, x, w) { // thin candle outline beside a cluster/footprint
@@ -233,27 +235,27 @@ export class Chart {
     const { rows, size } = this.rows(b, rowPx, fs + 3), set = this.app.set, ratio = set.imbRatio || 3;
     let mx = 0, poc = null; for (const [r, [s, q]] of rows) if (s + q > mx) { mx = s + q; poc = r; }
     const w = this.bw * 0.9, left = x - w / 2;
-    g.font = `${fs}px ui-monospace,Menlo,Consolas,monospace`; g.textBaseline = 'middle';
+    g.font = MONO(fs); g.textBaseline = 'middle';
     const dec = this.app.qtyDp;
     for (const [r, [s, q]] of rows) {
       const y1 = p.y((r + 1) * size), y2 = p.y(r * size), h = y2 - y1, t = (s + q) / mx, d = q - s;
       g.fillStyle = (d >= 0 ? C.upF : C.dnF) + (0.08 + 0.42 * Math.min(1, Math.abs(d) / (mx * 0.5 || 1))).toFixed(2) + ')';
       g.fillRect(left, y1 + 0.5, w, Math.max(1, h - 1));
       // volume bar behind numbers
-      g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(left, y1 + 0.5, w * t, Math.max(1, h - 1));
+      g.fillStyle = 'rgba(238,231,216,.05)'; g.fillRect(left, y1 + 0.5, w * t, Math.max(1, h - 1));
       const below = rows.get(r - 1), above = rows.get(r + 1);
       const buyImb = below && q >= ratio * Math.max(below[0], 1e-12) && q > 0, sellImb = above && s >= ratio * Math.max(above[1], 1e-12) && s > 0;
-      g.textAlign = 'right'; g.fillStyle = sellImb ? '#ff6b6b' : '#c9ced6'; g.font = `${sellImb ? 'bold ' : ''}${fs}px ui-monospace,Menlo,Consolas,monospace`;
+      g.textAlign = 'right'; g.fillStyle = sellImb ? '#FF8A7E' : '#D9D2C2'; g.font = MONO(fs, sellImb ? 700 : 450);
       g.fillText(this.qty(s, dec), x - 3, y1 + h / 2);
-      g.textAlign = 'left'; g.fillStyle = buyImb ? '#3be8a0' : '#c9ced6'; g.font = `${buyImb ? 'bold ' : ''}${fs}px ui-monospace,Menlo,Consolas,monospace`;
+      g.textAlign = 'left'; g.fillStyle = buyImb ? '#6BE3B2' : '#D9D2C2'; g.font = MONO(fs, buyImb ? 700 : 450);
       g.fillText(this.qty(q, dec), x + 3, y1 + h / 2);
     }
-    g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(x - 0.5, p.y(b.h), 1, p.y(b.l) - p.y(b.h));
-    if (poc != null) { g.strokeStyle = '#f0c040'; g.lineWidth = 1.2; g.strokeRect(left, p.y((poc + 1) * size), w, p.y(poc * size) - p.y((poc + 1) * size)); g.lineWidth = 1; }
+    g.fillStyle = 'rgba(238,231,216,.22)'; g.fillRect(x - 0.5, p.y(b.h), 1, p.y(b.l) - p.y(b.h));
+    if (poc != null) { g.strokeStyle = C.amber; g.lineWidth = 1.2; g.strokeRect(left, p.y((poc + 1) * size), w, p.y(poc * size) - p.y((poc + 1) * size)); g.lineWidth = 1; }
     this.bodyMark(b, x, w);
     // bar summary under the bar
     if (b.bv != null) {
-      const d = b.bv - b.sv; g.textAlign = 'center'; g.font = `${fs}px ui-monospace,Menlo,Consolas,monospace`;
+      const d = b.bv - b.sv; g.textAlign = 'center'; g.font = MONO(fs, 600);
       let lowRow = Infinity; for (const r of rows.keys()) lowRow = Math.min(lowRow, r);
       g.fillStyle = d >= 0 ? C.up : C.dn; g.fillText((d >= 0 ? '+' : '') + this.qty(d, dec), x, p.y(lowRow * size) + fs / 2 + 4);
     }
@@ -272,7 +274,7 @@ export class Chart {
     g.moveTo(Math.round(this.x(i)) + 0.5, 0); g.lineTo(Math.round(this.x(i)) + 0.5, this.timeY);
     g.moveTo(0, Math.round(ms.y) + 0.5); g.lineTo(this.pw, Math.round(ms.y) + 0.5); g.stroke(); g.setLineDash([]);
     const inMain = ms.y < this.main.top + this.main.h, pane = inMain ? this.main : (this.subs.find(s => ms.y >= s.p.top && ms.y < s.p.top + s.p.h) || {}).p;
-    if (pane) { const v = pane.v(ms.y); g.fillStyle = '#39404c'; g.fillRect(this.pw, ms.y - 8, this.axisW, 16); g.fillStyle = '#fff'; g.font = '11px system-ui'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(inMain ? this.fmt(v, this.m.sym.dp) : this.compact(v), this.pw + 4, ms.y); }
+    if (pane) { const v = pane.v(ms.y); g.fillStyle = '#3A372F'; g.fillRect(this.pw + 1, ms.y - 9, this.axisW - 1, 18); g.fillStyle = C.text; g.font = MONO(10.5, 600); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(inMain ? this.fmt(v, this.m.sym.dp) : this.compact(v), this.pw + 4, ms.y); }
     const b = B[i], d = new Date(b.t), dv = b.bv != null ? b.bv - b.sv : null;
     const lines = [
       `${d.toLocaleDateString([], { day: '2-digit', month: 'short' })} ${d.toTimeString().slice(0, 8)}`,
@@ -280,25 +282,40 @@ export class Chart {
       `Vol ${this.qty(b.v, 2)}  Trades ${b.n ?? '-'}`,
       dv == null ? 'Delta: no data for this bar' : `Buy ${this.qty(b.bv, 2)}  Sell ${this.qty(b.sv, 2)}  Δ ${dv >= 0 ? '+' : ''}${this.qty(dv, 2)}`,
     ];
-    g.font = '11px system-ui'; const w = Math.max(...lines.map(l => g.measureText(l).width)) + 12, x0 = ms.x + 16 + w > this.pw ? ms.x - 16 - w : ms.x + 16, y0 = Math.min(ms.y + 12, this.timeY - lines.length * 15 - 10);
-    g.fillStyle = 'rgba(20,24,31,.92)'; g.fillRect(x0, y0, w, lines.length * 15 + 8); g.strokeStyle = '#2d3440'; g.strokeRect(x0 + .5, y0 + .5, w, lines.length * 15 + 8);
-    g.fillStyle = C.text; g.textAlign = 'left'; g.textBaseline = 'top'; lines.forEach((l, k) => g.fillText(l, x0 + 6, y0 + 5 + k * 15));
-    const tl = d.toTimeString().slice(0, 8), tw = g.measureText(tl).width + 10; g.fillStyle = '#39404c'; g.fillRect(this.x(i) - tw / 2, this.timeY + 1, tw, 16); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(tl, this.x(i), this.timeY + 9);
+    g.font = MONO(10.5); const w = Math.max(...lines.map(l => g.measureText(l).width)) + 20, x0 = ms.x + 16 + w > this.pw ? ms.x - 16 - w : ms.x + 16, y0 = Math.min(ms.y + 12, this.timeY - lines.length * 15 - 10);
+    const th = lines.length * 16 + 14; g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 14; g.shadowOffsetY = 4; g.fillStyle = 'rgba(27,26,24,.96)'; g.fillRect(x0, y0, w, th); g.restore(); g.strokeStyle = '#34312A'; g.strokeRect(x0 + .5, y0 + .5, w - 1, th - 1);
+    g.textAlign = 'left'; g.textBaseline = 'top'; lines.forEach((l, k) => { g.fillStyle = k ? C.text : C.axis; g.fillText(l, x0 + 10, y0 + 8 + k * 16); });
+    const tl = d.toTimeString().slice(0, 8), tw = g.measureText(tl).width + 12; g.fillStyle = '#3A372F'; g.fillRect(this.x(i) - tw / 2, this.timeY + 1, tw, 16); g.fillStyle = C.text; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(tl, this.x(i), this.timeY + 9);
   }
 
   // ---------------------------------------------------------------- interaction
+  // momentum after a flick: the chart keeps gliding and eases to a stop
+  fling(samples) {
+    const now = performance.now(), recent = samples.filter(s => now - s[0] < 90); if (recent.length < 2) return;
+    const [t0, x0] = recent[0], [t1, x1] = recent[recent.length - 1]; let v = (x1 - x0) / Math.max(8, t1 - t0); // px per ms
+    if (Math.abs(v) < 0.25) return;
+    const mom = this.mom = { v }; let last = now;
+    const step = t => {
+      if (this.mom !== mom) return; const dt = Math.min(40, t - last); last = t;
+      this.end -= mom.v * dt / this.bw; mom.v *= Math.pow(0.94, dt / 16); this.follow = false; this.invalidate();
+      const B = this.m && this.m.bars; if (B && this.end >= B.length - 1 + (this.app.set.rightBars ?? 8)) { this.follow = true; this.mom = null; return; }
+      if (Math.abs(mom.v) > 0.02) requestAnimationFrame(step); else this.mom = null;
+    };
+    requestAnimationFrame(step);
+  }
   bind() {
     const cv = this.cv, pts = new Map(); let drag = null, pinch = null, lastTap = 0, press = null;
     const pos = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     cv.addEventListener('pointerdown', e => {
-      cv.setPointerCapture(e.pointerId); const p = pos(e); pts.set(e.pointerId, p);
+      cv.setPointerCapture(e.pointerId); const p = pos(e); pts.set(e.pointerId, p); this.active = true;
       if (pts.size === 2) {
         const [a, b] = [...pts.values()]; pinch = { d: Math.abs(a.x - b.x) || 1, bw: this.bw, end: this.end, cx: (a.x + b.x) / 2, dy: Math.abs(a.y - b.y) || 1, rng: [this.yMin, this.yMax] }; drag = null; return;
       }
       const now = Date.now();
       if (now - lastTap < 300) { this.yAuto = true; this.follow = true; this.invalidate(); }
       lastTap = now;
-      drag = { x: p.x, y: p.y, end: this.end, yMin: this.yMin, yMax: this.yMax, axis: p.x > this.pw, moved: false, touch: e.pointerType === 'touch' };
+      this.mom = null;
+      drag = { x: p.x, y: p.y, end: this.end, yMin: this.yMin, yMax: this.yMax, axis: p.x > this.pw, moved: false, touch: e.pointerType === 'touch', samples: [[performance.now(), p.x]] };
       if (e.pointerType === 'touch') { press = setTimeout(() => { if (drag && !drag.moved) { drag.cross = true; this.mouse = p; this.invalidate(); } }, 380); }
       else this.mouse = p;
     });
@@ -319,6 +336,7 @@ export class Chart {
         if (drag.axis) { const f = Math.exp(dy / 150), mid = (drag.yMin + drag.yMax) / 2, h = (drag.yMax - drag.yMin) * f; this.yAuto = false; this.yMin = mid - h / 2; this.yMax = mid + h / 2; }
         else {
           this.end = drag.end - dx / this.bw; this.follow = false;
+          drag.samples.push([performance.now(), p.x]); if (drag.samples.length > 6) drag.samples.shift();
           if (!this.yAuto) { const sh = dy / this.main.h * (drag.yMax - drag.yMin); this.yMin = drag.yMin + sh; this.yMax = drag.yMax + sh; }
         }
         if (!drag.touch) this.mouse = p;
@@ -327,10 +345,11 @@ export class Chart {
       if (e.pointerType !== 'touch') { this.mouse = p; this.invalidate(); }
     });
     const up = e => {
-      pts.delete(e.pointerId); clearTimeout(press);
+      pts.delete(e.pointerId); clearTimeout(press); if (!pts.size) this.active = false;
       if (pts.size < 2) pinch = null;
       if (drag && drag.touch) this.mouse = null;
       if (drag && !drag.moved && !drag.touch && drag.cross) this.mouse = null;
+      if (drag && drag.moved && !drag.axis && !drag.cross) this.fling(drag.samples);
       drag = null;
       const B = this.m && this.m.bars; if (B && this.end >= B.length - 1 + 2) this.follow = true;
       this.invalidate();
