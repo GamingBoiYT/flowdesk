@@ -1,6 +1,6 @@
 // Every chart study: order flow tools, classic indicators, and user-written ones.
 // calc(bars, params, env) -> result (cached by the chart); draw(env, result, params) paints it.
-import * as ta from './ta.js?v=1797624260';
+import * as ta from './ta.js?v=1797624345';
 const { isN, col, clamp } = ta;
 
 // ------------------------------------------------------------------ drawing helpers
@@ -190,7 +190,7 @@ const hvn = {
       const buy = z.buy >= 0.5, live = z.end == null;
       g.fillStyle = buy ? `rgba(64,140,180,${live ? 0.34 : 0.12})` : `rgba(242,181,58,${live ? 0.3 : 0.1})`; g.fillRect(x1, y, x2 - x1, h);
       if (live) { g.fillStyle = buy ? 'rgba(96,178,220,.8)' : 'rgba(242,181,58,.8)'; g.fillRect(x1, y, x2 - x1, 1); g.fillRect(x1, y + h - 1, x2 - x1, 1); }
-      if (p.text && x2 - x1 > 70) { const t = `${fx(z.v, 0)} | ${Math.round(Math.max(z.buy, 1 - z.buy) * 100)}%`; g.textAlign = 'right'; g.fillStyle = '#EEE7D8'; g.fillText(t, x2 - 6, y + h / 2); }
+      if (p.text && x2 - x1 > 70) { const t = `${fx(z.v, 0)} | ${Math.round(Math.max(z.buy, 1 - z.buy) * 100)}%`; g.font = MONO10; g.textAlign = 'left'; g.textBaseline = 'middle'; const lx = Math.max(x1, 0) + 6; g.fillStyle = 'rgba(14,14,13,.7)'; g.fillRect(lx - 3, y + h / 2 - 7, g.measureText(t).width + 6, 14); g.fillStyle = '#EEE7D8'; g.fillText(t, lx, y + h / 2); }
     }
   },
   info: z => `${z.filter(x => x.end == null).length} untouched`,
