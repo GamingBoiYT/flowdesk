@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>FlowDesk — order flow</title>
+<meta name="theme-color" content="#0d1015">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FlowDesk">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header id="top">
+  <div class="grp">
+    <select id="sym" title="Market"></select>
+    <select id="tf" title="Timeframe"></select>
+    <select id="style" title="Chart style">
+      <option value="auto">Auto</option><option value="candles">Candles</option><option value="cluster">Cluster</option>
+      <option value="footprint">Footprint</option><option value="line">Line</option><option value="none">Heatmap only</option>
+    </select>
+  </div>
+  <div class="grp">
+    <button id="bInd" title="Indicators">ƒ<span class="lbl"> Indicators</span></button>
+    <button id="bDom" title="Price ladder">DOM</button>
+    <button id="bSet" title="Settings">⚙</button>
+  </div>
+  <div class="grp stats">
+    <div id="gauge" title="Aggressive buyers vs sellers, last 60 seconds"><div id="gB"></div><span id="gT">–</span></div>
+    <div id="trendB" title="Advanced Overall Trend">–</div>
+    <span id="price">–</span>
+    <span id="status"><i></i><b>Connecting</b></span>
+  </div>
+</header>
+<div id="banner" hidden></div>
+<main>
+  <canvas id="chart"></canvas>
+  <canvas id="dom" hidden></canvas>
+</main>
+
+<dialog id="dInd">
+  <form method="dialog" class="dh"><b>Indicators</b><button>✕</button></form>
+  <input id="indSearch" placeholder="Search indicators…" autocomplete="off">
+  <div class="cols">
+    <section><h4>On the chart</h4><div id="active"></div></section>
+    <section><h4>Add</h4><div id="library"></div>
+      <h4>My indicators</h4><div id="mine"></div><button id="bNew" class="wide">+ Write a new indicator</button></section>
+  </div>
+</dialog>
+
+<dialog id="dCode">
+  <form method="dialog" class="dh"><b>My indicator</b><button>✕</button></form>
+  <div class="row"><input id="cName" placeholder="Name"><select id="cPane"><option value="main">On price chart</option><option value="sub">Own panel below</option></select></div>
+  <textarea id="cCode" spellcheck="false"></textarea>
+  <div id="cErr"></div>
+  <div class="row"><button id="cSave" class="primary">Save and add to chart</button><button id="cDel">Delete</button></div>
+</dialog>
+
+<dialog id="dSet">
+  <form method="dialog" class="dh"><b>Settings</b><button>✕</button></form>
+  <div id="setBody"></div>
+</dialog>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
