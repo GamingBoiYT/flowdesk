@@ -1,6 +1,6 @@
 // Every chart study: order flow tools, classic indicators, and user-written ones.
 // calc(bars, params, env) -> result (cached by the chart); draw(env, result, params) paints it.
-import * as ta from './ta.js';
+import * as ta from './ta.js?v=1797623592';
 const { isN, col, clamp } = ta;
 
 // ------------------------------------------------------------------ drawing helpers

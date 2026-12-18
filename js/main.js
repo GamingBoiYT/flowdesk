@@ -1,12 +1,12 @@
-import { BUILTIN, TIMEFRAMES, customSymbol, autoRow } from './symbols.js';
-import { load, save } from './store.js';
-import { Market } from './engine.js';
-import { makeFeed } from './feeds.js';
-import { Chart } from './chart.js';
-import { Ladder } from './dom.js';
-import { HeatLayer } from './heat.js';
-import { RECORDED, newCode, pullSettings, pushSettings } from './server.js';
-import { BUILTIN_STUDIES, STUDY_MAP, registerCustom, unregisterCustom, CUSTOM_TEMPLATE } from './studies.js';
+import { BUILTIN, TIMEFRAMES, customSymbol, autoRow } from './symbols.js?v=1797623592';
+import { load, save } from './store.js?v=1797623592';
+import { Market } from './engine.js?v=1797623592';
+import { makeFeed } from './feeds.js?v=1797623592';
+import { Chart } from './chart.js?v=1797623592';
+import { Ladder } from './dom.js?v=1797623592';
+import { HeatLayer } from './heat.js?v=1797623592';
+import { RECORDED, newCode, pullSettings, pushSettings } from './server.js?v=1797623592';
+import { BUILTIN_STUDIES, STUDY_MAP, registerCustom, unregisterCustom, CUSTOM_TEMPLATE } from './studies.js?v=1797623592';
 
 const $ = id => document.getElementById(id);
 const uid = () => Math.random().toString(36).slice(2, 9);
