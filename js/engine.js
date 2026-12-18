@@ -63,10 +63,10 @@ export class Market {
       }
     }
     let from = S ? S.end : cov;
-    if (S && T.length && T[0] > S.end + 6e4) { // server still behind: exchange candles fill the gap until detailed trades start
-      const tc = Math.ceil(T[0] / tf) * tf, lastT = bars.length ? bars[bars.length - 1].t : -Infinity;
+    if (S && (!T.length || T[0] > S.end + 6e4)) { // server behind or trades not downloaded yet: exchange candles fill the gap
+      const tc = T.length ? Math.ceil(T[0] / tf) * tf : Infinity, lastT = bars.length ? bars[bars.length - 1].t : -Infinity;
       for (const k of this.kl) if (k.t > lastT && k.t < tc) bars.push({ ...k, fp: null });
-      from = tc;
+      if (T.length) from = tc;
     }
     let b = S ? bars[bars.length - 1] : null;
     for (let i = 0; i < T.length; i++) {
