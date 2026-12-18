@@ -1,5 +1,5 @@
 // Canvas chart: price pane (candles / footprint / cluster), sub-panes, axes, pan & zoom by mouse or touch.
-import { STUDY_MAP } from './studies.js?v=1797623861';
+import { STUDY_MAP } from './studies.js?v=1797624260';
 
 const C = {
   bg: '#0E0E0D', grid: '#1A1917', axis: '#8E877A', text: '#EEE7D8', up: '#3DBB8A', dn: '#E5574D',
@@ -27,7 +27,10 @@ export class Chart {
     const d = Math.min(2, devicePixelRatio || 1), r = this.cv.getBoundingClientRect(), W = Math.max(50, r.width), H = Math.max(50, r.height);
     if (this.cv.width !== Math.round(W * d) || this.cv.height !== Math.round(H * d)) { this.cv.width = Math.round(W * d); this.cv.height = Math.round(H * d); }
     this.g.setTransform(d, 0, 0, d, 0, 0);
-    const axisW = W < 500 ? 54 : 66, timeH = 18;
+    const m0 = this.m, L0 = m0 && m0.bars && m0.bars[m0.bars.length - 1];
+    this.g.font = MONO(10.5, 650);
+    const need = Math.ceil(this.g.measureText(L0 ? this.fmt(L0.c, m0.sym.dp) : '00,000.0').width) + 12;
+    const axisW = Math.max(W < 500 ? 54 : 66, need), timeH = 18;
     this.W = W; this.H = H; this.pw = W - axisW; this.axisW = axisW;
     const subs = this.app.studies.filter(s => s.on && STUDY_MAP[s.id] && STUDY_MAP[s.id].pane === 'sub');
     const avail = H - timeH, subH = subs.length ? Math.min(avail * 0.45, subs.reduce((a, s) => a + (s.h || 70), 0)) : 0;
@@ -120,7 +123,7 @@ export class Chart {
       const nm = (st.name || d.name).toUpperCase(), nw = g.measureText(nm).width; g.fillText(nm, 8, p.top + 5); g.fillStyle = C.text; g.font = MONO(10.5); g.fillText(`${st.err ? 'error: ' + st.err : info}`, 18 + nw, p.top + 5);
       g.restore();
     }
-    this.axisLabels(mp, m.sym.dp);
+    this.axisLabels(mp, m.sym.dp, true);
     this.timeAxis();
     this.crosshair();
   }
@@ -136,12 +139,13 @@ export class Chart {
     const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v); return out;
   }
   fmt(v, dp) { if (!Number.isFinite(v)) return ''; const a = Math.abs(v); if (dp == null) dp = a >= 1000 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 4; return v.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp }); }
-  axisLabels(p, dp) {
+  axisLabels(p, dp, cap = false) {
     const g = this.g; g.fillStyle = C.bg; g.fillRect(this.pw, p.top, this.axisW, p.h);
     g.fillStyle = C.line; g.fillRect(this.pw, p.top, 1, p.h);
     g.fillStyle = C.axis; g.font = MONO(10.5); g.textAlign = 'left'; g.textBaseline = 'middle';
     const tk = this.ticks(p.min, p.max, Math.max(2, Math.floor(p.h / (p === this.main ? 60 : 30)))), step = tk.length > 1 ? tk[1] - tk[0] : 1;
-    const sdp = dp ?? Math.max(0, Math.min(4, Math.ceil(-Math.log10(step) + 0.001)));
+    const sd = Math.max(0, Math.min(4, Math.ceil(-Math.log10(step) + 0.001)));
+    const sdp = dp == null ? sd : cap ? Math.min(dp, sd) : dp;
     for (const v of tk) {
       const y = p.y(v); if (y > p.top + 6 && y < p.top + p.h - 6) g.fillText(Math.abs(v) < step * 1e-6 ? '0' : this.compact(v, sdp, p === this.main), this.pw + 5, y);
     }

@@ -1,6 +1,6 @@
 // Every chart study: order flow tools, classic indicators, and user-written ones.
 // calc(bars, params, env) -> result (cached by the chart); draw(env, result, params) paints it.
-import * as ta from './ta.js?v=1797623861';
+import * as ta from './ta.js?v=1797624260';
 const { isN, col, clamp } = ta;
 
 // ------------------------------------------------------------------ drawing helpers
@@ -205,12 +205,27 @@ const bubbles = {
     const tA = B[Math.max(0, env.i0)].t, tB = B[Math.min(B.length - 1, env.i1)].t + m.tf;
     let lo = 0, hi = L.length; while (lo < hi) { const k = (lo + hi) >> 1; if (L[k].t < tA) lo = k + 1; else hi = k; }
     g.textAlign = 'center'; g.textBaseline = 'middle';
+    const vis = [];
     for (let i = lo; i < L.length && L[i].t < tB; i++) {
       const o = L[i]; if (o.usd < thr || (p.side === 'buy' && o.s < 0) || (p.side === 'sell' && o.s > 0)) continue;
       const x = ch.tx(o.t), y = pane.y(o.p), r = Math.min(46, 6 + 9 * Math.sqrt(o.usd / thr)) * p.scale;
+      if (x + r < 0 || x - r > ch.pw) continue;
+      vis.push({ o, x, y, r });
       g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = o.s > 0 ? `rgba(61,187,138,${p.opacity})` : `rgba(229,87,77,${p.opacity})`; g.fill();
       g.lineWidth = 1.2; g.strokeStyle = o.s > 0 ? '#7FE0B8' : '#FF9A90'; g.stroke(); g.lineWidth = 1;
-      if (p.label !== 'none' && r >= 9) { g.fillStyle = '#F6F0E2'; g.font = `600 ${Math.max(9, Math.min(13, r * 0.55))}px "Roboto Mono Variable", ui-monospace, monospace`; g.fillText(p.label === 'usd' ? '$' + fx(o.usd, 0) : fx(o.q, o.q < 10 ? 2 : 1), x, y); }
+    }
+    if (p.label === 'none') return;
+    // Labels last, biggest first; a label that would overlap one already drawn is skipped.
+    vis.sort((a, b) => b.o.usd - a.o.usd);
+    const boxes = [];
+    for (const v of vis) {
+      if (v.r < 9) continue;
+      const fs = Math.max(9, Math.min(13, v.r * 0.55)), t = p.label === 'usd' ? '$' + fx(v.o.usd, 0) : fx(v.o.q, v.o.q < 10 ? 2 : 1);
+      g.font = `600 ${fs}px "Roboto Mono Variable", ui-monospace, monospace`;
+      const w = g.measureText(t).width + 4, h = fs + 3, bx = { l: v.x - w / 2, r: v.x + w / 2, t: v.y - h / 2, b: v.y + h / 2 };
+      if (boxes.some(q => bx.l < q.r && bx.r > q.l && bx.t < q.b && bx.b > q.t)) continue;
+      boxes.push(bx);
+      g.fillStyle = '#F6F0E2'; g.fillText(t, v.x, v.y);
     }
   },
   info: (r, i, p) => '',

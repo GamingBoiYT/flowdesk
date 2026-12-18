@@ -1,5 +1,5 @@
 // Price ladder (DOM): resting bids / asks, today's traded volume at each price, last trade.
-import { profileOf } from './studies.js?v=1797623861';
+import { profileOf } from './studies.js?v=1797624260';
 
 export class Ladder {
   constructor(canvas, app) {
