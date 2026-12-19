@@ -1,6 +1,6 @@
 // Every chart study: order flow tools, classic indicators, and user-written ones.
 // calc(bars, params, env) -> result (cached by the chart); draw(env, result, params) paints it.
-import * as ta from './ta.js?v=1797670106';
+import * as ta from './ta.js?v=1797670188';
 const { isN, col, clamp } = ta;
 
 // ------------------------------------------------------------------ drawing helpers
@@ -441,7 +441,7 @@ const optwalls = {
         g.strokeStyle = `rgba(${rgb},${a})`; g.lineWidth = i === 0 ? 1.6 : 1; g.setLineDash(i === 0 ? [] : [6, 4]);
         g.beginPath(); g.moveTo(0, y); g.lineTo(ch.pw, y); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
       }
-      let yy = y, t = `${name}${i ? ' ' + (i + 1) : ''} ${ch.fmt(k, 0)} · ${tag} · ${fx(v, 0)} BTC`;
+      let yy = y, t = `${name}${i ? ' ' + (i + 1) : ''} ${ch.fmt(k, 0)} · ${tag} · ${Math.round(v).toLocaleString("en-US")} BTC`;
       if (y < topY) { yy = topY + 18 * upN++; t = '▲ ' + t; } else if (y > botY) { yy = botY - 18 * dnN++; t = '▼ ' + t; }
       const w = g.measureText(t).width + 10;
       g.fillStyle = 'rgba(14,14,13,.85)'; g.fillRect(4, yy - 8, w, 16); g.fillStyle = `rgba(${rgb},${Math.max(a, 0.75)})`; g.fillText(t, 9, yy);

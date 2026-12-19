@@ -1,5 +1,5 @@
 // Canvas chart: price pane (candles / footprint / cluster), sub-panes, axes, pan & zoom by mouse or touch.
-import { STUDY_MAP } from './studies.js?v=1797670106';
+import { STUDY_MAP } from './studies.js?v=1797670188';
 
 const C = {
   bg: '#0E0E0D', grid: '#1A1917', axis: '#8E877A', text: '#EEE7D8', up: '#3DBB8A', dn: '#E5574D',
