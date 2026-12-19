@@ -1,12 +1,12 @@
-import { BUILTIN, TIMEFRAMES, customSymbol, autoRow } from './symbols.js?v=1797624345';
-import { load, save } from './store.js?v=1797624345';
-import { Market } from './engine.js?v=1797624345';
-import { makeFeed } from './feeds.js?v=1797624345';
-import { Chart } from './chart.js?v=1797624345';
-import { Ladder } from './dom.js?v=1797624345';
-import { HeatLayer } from './heat.js?v=1797624345';
-import { RECORDED, newCode, pullSettings, pushSettings } from './server.js?v=1797624345';
-import { BUILTIN_STUDIES, STUDY_MAP, registerCustom, unregisterCustom, CUSTOM_TEMPLATE } from './studies.js?v=1797624345';
+import { BUILTIN, TIMEFRAMES, customSymbol, autoRow } from './symbols.js?v=1797667915';
+import { load, save } from './store.js?v=1797667915';
+import { Market } from './engine.js?v=1797667915';
+import { makeFeed } from './feeds.js?v=1797667915';
+import { Chart } from './chart.js?v=1797667915';
+import { Ladder } from './dom.js?v=1797667915';
+import { HeatLayer } from './heat.js?v=1797667915';
+import { RECORDED, newCode, pullSettings, pushSettings } from './server.js?v=1797667915';
+import { BUILTIN_STUDIES, STUDY_MAP, registerCustom, unregisterCustom, CUSTOM_TEMPLATE, sessionStart } from './studies.js?v=1797667915';
 
 const $ = id => document.getElementById(id);
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -77,7 +77,13 @@ class App {
   get studies() { return this.layouts[this.mode]; }
   set studies(v) { this.layouts[this.mode] = v; }
   get lowPower() { return this.set.lowPower; }
-  clean() { for (const k of ['desk', 'phone']) this.layouts[k] = (this.layouts[k] || DEFAULT_LAYOUTS()[k]).filter(s => STUDY_MAP[s.id]).map(s => ({ ...s, p: { ...STUDY_MAP[s.id].def, ...s.p } })); }
+  clean() {
+    for (const k of ['desk', 'phone']) this.layouts[k] = (this.layouts[k] || DEFAULT_LAYOUTS()[k]).filter(s => STUDY_MAP[s.id]).map(s => {
+      const p = { ...STUDY_MAP[s.id].def, ...s.p };
+      if (s.id === 'vprofile' && !(s.p && s.p.ver >= 2)) { p.mode = 'session'; p.ver = 2; } // old default was "visible range"
+      return { ...s, p };
+    });
+  }
   symbols() { return [...BUILTIN.filter(s => s.id !== 'DEMO' || /demo/.test(location.search) || this.symId === 'DEMO'), ...this.set.customSyms]; }
   per(id) { return this.set.per[id] || (this.set.per[id] = {}); }
   payload() { return { v: 1, set: this.set, layouts: this.layouts, customs: this.customs }; }
@@ -126,7 +132,9 @@ class App {
     this.market = m; this.trendNow = null; Object.assign(this.chart, { end: null, follow: true, yAuto: true, heatKey: '' }); this.chart.cache.clear();
     this.ensureHeat();
     const fut = sym.venue === 'binance-futures', phone = this.phone;
-    const span = tf => Math.min(phone ? 3 * 864e5 : 30 * 864e5, Math.max(phone ? 6 * 36e5 : 12 * 36e5, tf * (phone ? 400 : 1000)));
+    // always load back to the start of the previous session, so the session profile and last session's levels are complete
+    const cme = !!sym.standIn, prevStart = sessionStart(sessionStart(Date.now(), cme) - 1, cme), sess = Date.now() - prevStart + 6e5;
+    const span = tf => Math.min(phone ? 3 * 864e5 : 30 * 864e5, Math.max(sess, phone ? 6 * 36e5 : 12 * 36e5, tf * (phone ? 400 : 1000)));
     this.feed = makeFeed(m, { backfillH: fut ? this.set.histFut : this.set.histSpot, span });
     this.feed.start();
     this.renderTop(); this.header(); this.chart.invalidate();

@@ -1,6 +1,6 @@
 // Every chart study: order flow tools, classic indicators, and user-written ones.
 // calc(bars, params, env) -> result (cached by the chart); draw(env, result, params) paints it.
-import * as ta from './ta.js?v=1797624345';
+import * as ta from './ta.js?v=1797667915';
 const { isN, col, clamp } = ta;
 
 // ------------------------------------------------------------------ drawing helpers
@@ -50,7 +50,22 @@ const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${
 const fx = (v, d = 2) => isN(v) ? (Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : Math.abs(v) >= 1e4 ? (v / 1e3).toFixed(1) + 'k' : v.toFixed(d)) : '–';
 const fitArrays = (...keys) => (r, i0, i1) => { let lo = Infinity, hi = -Infinity; for (const k of keys) { const a = r && r[k]; if (!a) continue; for (let i = i0; i <= i1; i++) if (isN(a[i])) { lo = Math.min(lo, a[i]); hi = Math.max(hi, a[i]); } } return isN(lo) ? [lo, hi] : null; };
 const dayKey = t => Math.floor(t / 864e5);
-function days(bars) { const out = []; let cur = null; bars.forEach((b, i) => { const d = dayKey(b.t); if (!cur || cur.d !== d) { cur = { d, i0: i, i1: i, h: b.h, l: b.l, o: b.o, c: b.c }; out.push(cur); } else { cur.i1 = i; cur.h = Math.max(cur.h, b.h); cur.l = Math.min(cur.l, b.l); cur.c = b.c; } }); return out; }
+// Trading sessions: crypto days start 00:00 UTC; CME-style markets (gold, Nasdaq, S&P stand-ins) start 18:00 New York time.
+const NY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', timeZoneName: 'shortOffset' }), nyCache = new Map();
+function nyOffsetH(t) {
+  const h = Math.floor(t / 36e5); let o = nyCache.get(h);
+  if (o == null) { const z = NY.formatToParts(new Date(t)).find(x => x.type === 'timeZoneName'); o = parseInt((z && z.value || 'GMT-5').replace('GMT', ''), 10); if (!Number.isFinite(o)) o = -5; nyCache.set(h, o); }
+  return o;
+}
+export const sessKey = (t, cme) => cme ? Math.floor((t + (nyOffsetH(t) + 6) * 36e5) / 864e5) : Math.floor(t / 864e5);
+export function sessionStart(t, cme) {
+  if (!cme) return Math.floor(t / 864e5) * 864e5;
+  const k = sessKey(t, cme); let s = k * 864e5 - (nyOffsetH(t) + 6) * 36e5;
+  if (sessKey(s, cme) !== k) s += 36e5; if (sessKey(s - 1, cme) === k) s -= 36e5;
+  return s;
+}
+const isCme = m => !!(m && m.sym && m.sym.standIn);
+function days(bars, cme = false) { const out = []; let cur = null; bars.forEach((b, i) => { const d = sessKey(b.t, cme); if (!cur || cur.d !== d) { cur = { d, i0: i, i1: i, h: b.h, l: b.l, o: b.o, c: b.c }; out.push(cur); } else { cur.i1 = i; cur.h = Math.max(cur.h, b.h); cur.l = Math.min(cur.l, b.l); cur.c = b.c; } }); return out; }
 
 // volume at price for bars a..b (footprint rows where we have them, else the bar's volume spread over its range)
 export function profileOf(bars, a, b, row) {
@@ -108,15 +123,36 @@ const heatmap = {
 };
 const vprofile = {
   id: 'vprofile', heavy: true, name: 'Volume Profile', group: 'Order flow', pane: 'main', layer: 'under',
-  def: { mode: 'visible', width: 22, va: 70, poc: true, lines: true, split: true, bars: 300 },
-  schema: { mode: { label: 'Range', opts: ['visible', 'session', 'lastbars'] }, width: { label: 'Width (% of chart)', min: 5, max: 60, step: 1 }, va: { label: 'Value area %', min: 50, max: 95, step: 1 }, poc: { label: 'POC line' }, lines: { label: 'VAH / VAL lines' }, split: { label: 'Show buy/sell split' }, bars: { label: 'Bars (last bars mode)', min: 20, max: 5000, step: 10 } },
-  calc(bars, p, { row }) {
-    if (p.mode !== 'session') return [];
-    return days(bars).map(d => ({ ...d, prof: profileOf(bars, d.i0, d.i1, row) }));
+  def: { mode: 'session', prev: true, width: 22, va: 70, poc: true, lines: true, split: true, bars: 300, ver: 2 },
+  schema: { mode: { label: 'Range', opts: ['session', 'days', 'visible', 'lastbars'] }, prev: { label: "Previous session's POC / VAH / VAL" }, width: { label: 'Width (% of chart)', min: 5, max: 60, step: 1 }, va: { label: 'Value area %', min: 50, max: 95, step: 1 }, poc: { label: 'POC line' }, lines: { label: 'VAH / VAL lines' }, split: { label: 'Show buy/sell split' }, bars: { label: 'Bars (last bars mode)', min: 20, max: 5000, step: 10 } },
+  calc(bars, p, { m, row }) {
+    const cme = isCme(m);
+    if (p.mode === 'days') return days(bars, cme).map(d => ({ ...d, prof: profileOf(bars, d.i0, d.i1, row) }));
+    if (p.mode !== 'session' || !bars.length) return [];
+    const ds = days(bars, cme), cur = ds[ds.length - 1], prev = ds.length > 1 ? ds[ds.length - 2] : null;
+    const out = { cur: profileOf(bars, cur.i0, cur.i1, row), from: cur.i0 };
+    // only trust the previous session if we hold it from (near) its start
+    if (prev && p.prev && bars[prev.i0].t - sessionStart(bars[prev.i0].t, cme) < 2 * 36e5) out.prevVa = valueArea(profileOf(bars, prev.i0, prev.i1, row), p.va / 100);
+    return out;
   },
   draw(env, r, p) {
-    const { ch, m, B, i0, i1 } = env;
-    if (p.mode === 'session' && r) { for (const d of r) if (d.i1 >= i0 && d.i0 <= i1) drawProfile(env, d.prof, p, ch.x(d.i0) - ch.bw / 2, Math.max(20, (d.i1 - d.i0 + 1) * ch.bw * (p.width / 40)), 'left'); return; }
+    const { g, ch, m, B, i0, i1, pane } = env;
+    if (p.mode === 'days') { if (r) for (const d of r) if (d.i1 >= i0 && d.i0 <= i1) drawProfile(env, d.prof, p, ch.x(d.i0) - ch.bw / 2, Math.max(20, (d.i1 - d.i0 + 1) * ch.bw * (p.width / 40)), 'left'); return; }
+    if (p.mode === 'session') {
+      if (!r || !r.cur) return;
+      const pv = r.prevVa;
+      if (pv) {
+        const lv = [[(pv.poc + 0.5) * m.row, 'pPOC', 'rgba(242,181,58,.55)'], [(pv.hi + 1) * m.row, 'pVAH', 'rgba(238,231,216,.35)'], [pv.lo * m.row, 'pVAL', 'rgba(238,231,216,.35)']];
+        g.font = MONO10; g.textAlign = 'left'; g.textBaseline = 'bottom';
+        for (const [v, t, c] of lv) {
+          const y = Math.round(pane.y(v)) + 0.5; if (y < pane.top || y > pane.top + pane.h) continue;
+          g.strokeStyle = c; g.setLineDash([2, 4]); g.beginPath(); g.moveTo(0, y); g.lineTo(ch.pw, y); g.stroke(); g.setLineDash([]);
+          g.fillStyle = c; g.fillText(t + ' ' + ch.fmt(v, m.sym.dp), 6, y - 2);
+        }
+      }
+      drawProfile(env, r.cur, p, ch.pw, ch.pw * p.width / 100, 'right');
+      return;
+    }
     const a = p.mode === 'lastbars' ? B.length - p.bars : i0, b = p.mode === 'lastbars' ? B.length - 1 : i1;
     drawProfile(env, profileOf(B, a, b, m.row), p, ch.pw, ch.pw * p.width / 100, 'right');
   },
