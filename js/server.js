@@ -31,3 +31,17 @@ export async function pullSettings(code) {
   return Array.isArray(a) && a.length ? { data: a[0].data, at: Date.parse(a[0].updated_at) } : null;
 }
 export async function pushSettings(code, data) { return Date.parse(await rpc('save_settings', { p_code: code, p_data: data })); }
+
+// Telegram alerts: the bot token goes to the server once and is never sent back to any device.
+export async function alertsGet(code) { return rpc('alerts_get', { p_code: code }); }
+export async function alertsSave(code, cfg, token = null) {
+  const r = await fetch(`${URL_}/rest/v1/rpc/alerts_save`, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_code: code, p_cfg: cfg, p_token: token }) });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || `server ${r.status}`); }
+  return true;
+}
+export async function alertsAction(code, action) {
+  const r = await fetch(`${URL_}/functions/v1/alerts?action=${action}`, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+  const j = await r.json().catch(() => ({ error: `server ${r.status}` }));
+  if (!r.ok || j.error) throw new Error(j.error || `server ${r.status}`);
+  return j;
+}

@@ -182,3 +182,6 @@ input[type=color]::-moz-color-swatch{border:none;border-radius:7px}
   #setBody .prm{grid-template-columns:1fr 140px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.steps{margin:12px 0 4px;padding-left:20px;color:var(--ink-2);font-size:12.5px;line-height:1.5}
+.steps li{margin:5px 0}.steps b{color:var(--ink);font-weight:620}
+.grp .row button{flex:none}

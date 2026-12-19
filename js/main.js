@@ -1,13 +1,13 @@
-import { BUILTIN, TIMEFRAMES, customSymbol, autoRow } from './symbols.js?v=1797673042';
-import { load, save } from './store.js?v=1797673042';
-import { Market } from './engine.js?v=1797673042';
-import { makeFeed } from './feeds.js?v=1797673042';
-import { Chart } from './chart.js?v=1797673042';
-import { Ladder } from './dom.js?v=1797673042';
-import { HeatLayer } from './heat.js?v=1797673042';
-import { RECORDED, newCode, pullSettings, pushSettings } from './server.js?v=1797673042';
-import { applyTheme, DEFAULT_COLORS } from './theme.js?v=1797673042';
-import { BUILTIN_STUDIES, STUDY_MAP, registerCustom, unregisterCustom, CUSTOM_TEMPLATE, sessionStart } from './studies.js?v=1797673042';
+import { BUILTIN, TIMEFRAMES, customSymbol, autoRow } from './symbols.js?v=1797693537';
+import { load, save } from './store.js?v=1797693537';
+import { Market } from './engine.js?v=1797693537';
+import { makeFeed } from './feeds.js?v=1797693537';
+import { Chart } from './chart.js?v=1797693537';
+import { Ladder } from './dom.js?v=1797693537';
+import { HeatLayer } from './heat.js?v=1797693537';
+import { RECORDED, newCode, pullSettings, pushSettings, alertsGet, alertsSave, alertsAction } from './server.js?v=1797693537';
+import { applyTheme, DEFAULT_COLORS } from './theme.js?v=1797693537';
+import { BUILTIN_STUDIES, STUDY_MAP, registerCustom, unregisterCustom, CUSTOM_TEMPLATE, sessionStart } from './studies.js?v=1797693537';
 
 const $ = id => document.getElementById(id);
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -324,6 +324,60 @@ class App {
   }
 
   // ------------------------------------------------------------ settings (one sheet, five sections)
+  // ------------------------------------------------------------ Telegram alerts (run on the server, also when the app is closed)
+  async renderAlerts(b, group) {
+    const note = (el, text, bad) => { el.textContent = text; el.className = bad ? 'note-bad' : 'note-ok'; };
+    const st = group('Telegram'); const box = st.parentNode;
+    const status = document.createElement('p'); status.textContent = 'Checking…'; box.appendChild(status);
+    let info = {};
+    try { info = await alertsGet(this.code); } catch (e) { note(status, 'Could not reach your server: ' + e.message, true); }
+    if (this.set.setTab !== 'alerts' || !$('dSet').open) return;
+    const cfg = Object.assign({ hvn: { on: false, markets: ['BTC-SPOT'], pct: 0.15 } }, info.cfg || {});
+    cfg.hvn = Object.assign({ on: false, markets: ['BTC-SPOT'], pct: 0.15 }, cfg.hvn || {});
+    cfg.tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const saveCfg = async () => { try { await alertsSave(this.code, cfg); saved.textContent = 'Saved'; saved.className = 'note-ok'; } catch (e) { saved.textContent = 'Not saved: ' + e.message; saved.className = 'note-bad'; } };
+    if (info.connected) note(status, `Connected to Telegram (${info.chat_name || 'your chat'}).` + (info.last_error ? ` Last send failed: ${info.last_error}` : ''), !!info.last_error);
+    else if (info.has_token) note(status, 'Bot token saved. Now open your bot in Telegram, press Start, then press Connect.', false);
+    else note(status, 'Not connected yet. Follow the 3 steps below once.', false);
+
+    // step 1: token
+    const steps = document.createElement('ol'); steps.className = 'steps';
+    steps.innerHTML = '<li>In Telegram, open <b>@BotFather</b>, send <b>/newbot</b>, pick any name. It gives you a token like <b>123456:ABC…</b>. You can also reuse a bot you already have.</li><li>Paste the token here and press Save token.</li><li>Open your new bot in Telegram and press <b>Start</b>. Then press <b>Connect</b> below.</li>';
+    box.appendChild(steps);
+    const r1 = document.createElement('div'); r1.className = 'row';
+    const tok = document.createElement('input'); tok.type = 'password'; tok.autocomplete = 'off'; tok.placeholder = info.has_token ? 'Token saved. Paste a new one to replace it' : 'Bot token'; tok.setAttribute('aria-label', 'Telegram bot token');
+    const sv = document.createElement('button'); sv.textContent = 'Save token';
+    r1.append(tok, sv); box.appendChild(r1);
+    const r2 = document.createElement('div'); r2.className = 'row';
+    const con = document.createElement('button'); con.className = 'primary'; con.textContent = 'Connect';
+    const test = document.createElement('button'); test.textContent = 'Send test message';
+    r2.append(con, test); box.appendChild(r2);
+    const msg = document.createElement('p'); box.appendChild(msg);
+    sv.onclick = async () => {
+      const t = tok.value.trim(); if (!t) { tok.focus(); return; }
+      sv.disabled = true; try { await alertsSave(this.code, cfg, t); tok.value = ''; note(msg, 'Token saved. Now press Start in your bot, then Connect.'); } catch (e) { note(msg, e.message, true); } sv.disabled = false;
+    };
+    con.onclick = async () => { con.disabled = true; note(msg, 'Connecting…'); try { const j = await alertsAction(this.code, 'connect'); note(msg, `Connected to ${j.chat_name}. A confirmation message was sent there.`); note(status, `Connected to Telegram (${j.chat_name}).`); } catch (e) { note(msg, e.message, true); } con.disabled = false; };
+    test.onclick = async () => { test.disabled = true; try { await alertsAction(this.code, 'test'); note(msg, 'Test message sent. Check Telegram.'); } catch (e) { note(msg, e.message, true); } test.disabled = false; };
+
+    // alert type 1: approaching an HVN level
+    const g = group('Price getting close to an HVN level');
+    const onL = document.createElement('label'); onL.textContent = 'Send these alerts'; const on = document.createElement('input'); on.type = 'checkbox'; on.checked = !!cfg.hvn.on; on.setAttribute('aria-label', 'Send HVN alerts');
+    on.onchange = () => { cfg.hvn.on = on.checked; saveCfg(); }; g.append(onL, on);
+    const pl = document.createElement('label'); pl.textContent = 'Warn me when price is this close (% of price)'; const pi = document.createElement('input'); pi.type = 'number'; pi.min = 0.02; pi.max = 2; pi.step = 0.01; pi.value = cfg.hvn.pct;
+    const ex = document.createElement('p');
+    const exText = () => { const v = +pi.value || 0.15, px = this.market.last; ex.textContent = Number.isFinite(px) ? `At ${v}%, you get the alert about ${(px * v / 100).toLocaleString('en-US', { maximumFractionDigits: px > 1000 ? 0 : 2 })} away from the level on ${this.market.sym.short} (price ${px.toLocaleString('en-US', { maximumFractionDigits: 2 })}), before price reaches it.` : ''; };
+    pi.onchange = () => { const v = Math.min(2, Math.max(0.02, +pi.value || 0.15)); pi.value = v; cfg.hvn.pct = v; exText(); saveCfg(); }; pi.oninput = exText;
+    g.append(pl, pi);
+    for (const [id, n] of [['BTC-SPOT', 'BTC spot'], ['BTC-PERP', 'BTC futures'], ['GOLD', 'Gold'], ['NQ', 'Nasdaq'], ['ES', 'S&P 500']]) {
+      const l = document.createElement('label'); l.textContent = n; const c = document.createElement('input'); c.type = 'checkbox'; c.checked = cfg.hvn.markets.includes(id); c.setAttribute('aria-label', 'Alerts for ' + n);
+      c.onchange = () => { cfg.hvn.markets = c.checked ? [...new Set([...cfg.hvn.markets, id])] : cfg.hvn.markets.filter(x => x !== id); saveCfg(); }; g.append(l, c);
+    }
+    const gb = g.parentNode; exText(); gb.appendChild(ex);
+    const how = document.createElement('p'); how.textContent = 'Your server checks every minute, even when FlowDesk is closed on all your devices. It uses the same HVN levels as your chart (untouched levels only, with your HVN indicator settings). Each level alerts once, and only again after price has moved clearly away from it.'; gb.appendChild(how);
+    const saved = document.createElement('p'); gb.appendChild(saved);
+    if (!info.cfg || !info.cfg.tz) saveCfg(); else saved.textContent = '';
+  }
   syncNote() { const n = document.getElementById('syncNote'); if (n) { n.textContent = this.syncState || 'Checking…'; n.className = /Could not/.test(this.syncState) ? 'note-bad' : 'note-ok'; } }
   openSettings(addFocus) {
     if (addFocus) this.set.setTab = 'exchange';
@@ -332,7 +386,7 @@ class App {
     if (addFocus) document.getElementById('addCode')?.focus();
   }
   renderSettings() {
-    const TABS = [['style', 'Style'], ['market', 'This market'], ['data', 'Data'], ['exchange', 'Exchange'], ['sync', 'Sync']];
+    const TABS = [['style', 'Style'], ['market', 'This market'], ['data', 'Data'], ['exchange', 'Exchange'], ['alerts', 'Alerts'], ['sync', 'Sync']];
     const tab = TABS.some(t => t[0] === this.set.setTab) ? this.set.setTab : 'style';
     const tabs = $('setTabs'); tabs.innerHTML = '';
     for (const [k, n] of TABS) {
@@ -427,6 +481,8 @@ class App {
         for (const s of this.set.customSyms) { const l = document.createElement('label'); l.textContent = s.label; const x = document.createElement('button'); x.className = 'ghost'; x.textContent = 'Remove'; x.onclick = () => { this.set.customSyms = this.set.customSyms.filter(y => y.id !== s.id); this.saveAll(); if (this.symId === s.id) this.switchSymbol(BUILTIN[0].id); this.renderSettings(); }; g.append(l, x); }
       }
     }
+
+    if (tab === 'alerts') this.renderAlerts(b, group);
 
     if (tab === 'sync') {
       const g = group('Sync between devices', 'Your indicators and settings are saved to your own server. To use the same setup on another device, open this link there once, or paste the code on that device.');
