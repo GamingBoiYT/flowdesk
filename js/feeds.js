@@ -1,5 +1,5 @@
 // Exchange connections. All public data: no account, no key. Recorded history comes from FlowDesk's own server.
-import { history, bigTrades, RECORDED } from './server.js?v=1797667915';
+import { history, bigTrades, RECORDED } from './server.js?v=1797668019';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const BN_IV = { 1e3: '1s', 6e4: '1m', 18e4: '3m', 3e5: '5m', 9e5: '15m', 18e5: '30m', 36e5: '1h', 144e5: '4h', 864e5: '1d' };
 const HL_IV = { 6e4: '1m', 18e4: '3m', 3e5: '5m', 9e5: '15m', 18e5: '30m', 36e5: '1h', 144e5: '4h', 864e5: '1d' };

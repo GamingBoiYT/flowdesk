@@ -1,5 +1,5 @@
 // Offline shell. Online, every request is checked with the server first (so updates arrive at once); the cached copy is the fallback.
-const CACHE = 'flowdesk-1797667915';
+const CACHE = 'flowdesk-1797668019';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

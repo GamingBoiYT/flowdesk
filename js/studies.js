@@ -1,6 +1,6 @@
 // Every chart study: order flow tools, classic indicators, and user-written ones.
 // calc(bars, params, env) -> result (cached by the chart); draw(env, result, params) paints it.
-import * as ta from './ta.js?v=1797667915';
+import * as ta from './ta.js?v=1797668019';
 const { isN, col, clamp } = ta;
 
 // ------------------------------------------------------------------ drawing helpers
@@ -174,7 +174,13 @@ function drawProfile(env, map, p, x0, width, side) {
       g.fillStyle = `rgba(61,187,138,${a})`; side === 'right' ? g.fillRect(x0 - w + ws, y1, w - ws, h) : g.fillRect(x0 + ws, y1, w - ws, h);
     } else { g.fillStyle = `rgba(185,178,163,${a})`; side === 'right' ? g.fillRect(x0 - w, y1, w, h) : g.fillRect(x0, y1, w, h); }
   }
-  const lab = (y, text, color) => { g.font = MONO10; const w = g.measureText(text).width + 10; g.fillStyle = 'rgba(14,14,13,.85)'; g.fillRect(ch.pw - w - 2, y - 8, w, 16); g.fillStyle = color; g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(text, ch.pw - 7, y); };
+  // labels for levels off the top or bottom of the chart stay pinned to that edge with an arrow, stacked
+  let upN = 0, dnN = 0;
+  const lab = (y, text, color) => {
+    let yy = y, t = text; const top = pane.top + 10, bot = pane.top + pane.h - 10;
+    if (y < top) { yy = top + 18 * upN++; t = '▲ ' + text; } else if (y > bot) { yy = bot - 18 * dnN++; t = '▼ ' + text; }
+    g.font = MONO10; const w = g.measureText(t).width + 10; g.fillStyle = 'rgba(14,14,13,.85)'; g.fillRect(ch.pw - w - 2, yy - 8, w, 16); g.fillStyle = color; g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(t, ch.pw - 7, yy);
+  };
   const across = (y, color, dash, lw) => { g.strokeStyle = color; g.lineWidth = lw; g.setLineDash(dash); g.beginPath(); if (side === 'right') { g.moveTo(0, y); g.lineTo(ch.pw, y); } else { g.moveTo(x0, y); g.lineTo(x0 + width * 1.6, y); } g.stroke(); g.setLineDash([]); g.lineWidth = 1; };
   if (p.lines) {
     const yh = pane.y((va.hi + 1) * m.row), yl = pane.y(va.lo * m.row);

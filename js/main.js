@@ -1,12 +1,12 @@
-import { BUILTIN, TIMEFRAMES, customSymbol, autoRow } from './symbols.js?v=1797667915';
-import { load, save } from './store.js?v=1797667915';
-import { Market } from './engine.js?v=1797667915';
-import { makeFeed } from './feeds.js?v=1797667915';
-import { Chart } from './chart.js?v=1797667915';
-import { Ladder } from './dom.js?v=1797667915';
-import { HeatLayer } from './heat.js?v=1797667915';
-import { RECORDED, newCode, pullSettings, pushSettings } from './server.js?v=1797667915';
-import { BUILTIN_STUDIES, STUDY_MAP, registerCustom, unregisterCustom, CUSTOM_TEMPLATE, sessionStart } from './studies.js?v=1797667915';
+import { BUILTIN, TIMEFRAMES, customSymbol, autoRow } from './symbols.js?v=1797668019';
+import { load, save } from './store.js?v=1797668019';
+import { Market } from './engine.js?v=1797668019';
+import { makeFeed } from './feeds.js?v=1797668019';
+import { Chart } from './chart.js?v=1797668019';
+import { Ladder } from './dom.js?v=1797668019';
+import { HeatLayer } from './heat.js?v=1797668019';
+import { RECORDED, newCode, pullSettings, pushSettings } from './server.js?v=1797668019';
+import { BUILTIN_STUDIES, STUDY_MAP, registerCustom, unregisterCustom, CUSTOM_TEMPLATE, sessionStart } from './studies.js?v=1797668019';
 
 const $ = id => document.getElementById(id);
 const uid = () => Math.random().toString(36).slice(2, 9);
