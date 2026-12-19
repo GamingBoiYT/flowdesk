@@ -1,6 +1,7 @@
 // Every chart study: order flow tools, classic indicators, and user-written ones.
 // calc(bars, params, env) -> result (cached by the chart); draw(env, result, params) paints it.
-import * as ta from './ta.js?v=1797670188';
+import * as ta from './ta.js?v=1797672935';
+import { T, upA, dnA, inkA, bgA, amA } from './theme.js?v=1797672935';
 const { isN, col, clamp } = ta;
 
 // ------------------------------------------------------------------ drawing helpers
@@ -108,7 +109,7 @@ const heatmap = {
     if (p.bbo) {
       const H = m.heat, tv = m.bars[Math.max(0, env.i0)].t;
       let lo = 0, hi = H.length; while (lo < hi) { const k = (lo + hi) >> 1; if (H[k].t < tv) lo = k + 1; else hi = k; }
-      for (const [k, c] of [['bid', 'rgba(61,187,138,.85)'], ['ask', 'rgba(229,87,77,.85)']]) {
+      for (const [k, c] of [['bid', upA(.85)], ['ask', dnA(.85)]]) {
         g.strokeStyle = c; g.lineWidth = 1; g.beginPath(); let on = false, py = 0, pt = 0;
         for (let j = Math.max(0, lo - 1); j < H.length; j++) {
           const s = H[j]; if (!isN(s[k])) { on = false; continue; }
@@ -123,8 +124,8 @@ const heatmap = {
 };
 const vprofile = {
   id: 'vprofile', heavy: true, name: 'Volume Profile', group: 'Order flow', pane: 'main', layer: 'under',
-  def: { mode: 'session', prev: true, width: 22, va: 70, poc: true, lines: true, split: true, bars: 300, ver: 2 },
-  schema: { mode: { label: 'Range', opts: ['session', 'days', 'visible', 'lastbars'] }, prev: { label: "Previous session's POC / VAH / VAL" }, width: { label: 'Width (% of chart)', min: 5, max: 60, step: 1 }, va: { label: 'Value area %', min: 50, max: 95, step: 1 }, poc: { label: 'POC line' }, lines: { label: 'VAH / VAL lines' }, split: { label: 'Show buy/sell split' }, bars: { label: 'Bars (last bars mode)', min: 20, max: 5000, step: 10 } },
+  def: { mode: 'session', side: 'left', prev: true, width: 22, va: 70, poc: true, lines: true, split: true, bars: 300, ver: 2 },
+  schema: { mode: { label: 'Range', opts: ['session', 'days', 'visible', 'lastbars'] }, side: { label: 'Side of chart', opts: ['left', 'right'] }, prev: { label: "Previous session's POC / VAH / VAL" }, width: { label: 'Width (% of chart)', min: 5, max: 60, step: 1 }, va: { label: 'Value area %', min: 50, max: 95, step: 1 }, poc: { label: 'POC line' }, lines: { label: 'VAH / VAL lines' }, split: { label: 'Show buy/sell split' }, bars: { label: 'Bars (last bars mode)', min: 20, max: 5000, step: 10 } },
   calc(bars, p, { m, row }) {
     const cme = isCme(m);
     if (p.mode === 'days') return days(bars, cme).map(d => ({ ...d, prof: profileOf(bars, d.i0, d.i1, row) }));
@@ -142,23 +143,24 @@ const vprofile = {
       if (!r || !r.cur) return;
       const pv = r.prevVa;
       if (pv) {
-        const lv = [[(pv.poc + 0.5) * m.row, 'pPOC', 'rgba(242,181,58,.55)'], [(pv.hi + 1) * m.row, 'pVAH', 'rgba(238,231,216,.35)'], [pv.lo * m.row, 'pVAL', 'rgba(238,231,216,.35)']];
+        const lv = [[(pv.poc + 0.5) * m.row, 'pPOC', amA(.55)], [(pv.hi + 1) * m.row, 'pVAH', inkA(.35)], [pv.lo * m.row, 'pVAL', inkA(.35)]];
         g.font = MONO10; g.textAlign = 'left'; g.textBaseline = 'bottom';
         for (const [v, t, c] of lv) {
           const y = Math.round(pane.y(v)) + 0.5; if (y < pane.top || y > pane.top + pane.h) continue;
           g.strokeStyle = c; g.setLineDash([2, 4]); g.beginPath(); g.moveTo(0, y); g.lineTo(ch.pw, y); g.stroke(); g.setLineDash([]);
-          g.fillStyle = c; g.fillText(t + ' ' + ch.fmt(v, m.sym.dp), 6, y - 2);
+          const lt = t + ' ' + ch.fmt(v, m.sym.dp); g.fillStyle = bgA(.8); g.fillRect(3, y - 15, g.measureText(lt).width + 6, 13); g.fillStyle = c; g.fillText(lt, 6, y - 2);
         }
       }
-      drawProfile(env, r.cur, p, ch.pw, ch.pw * p.width / 100, 'right');
+      edgeProfile(env, r.cur, p);
       return;
     }
     const a = p.mode === 'lastbars' ? B.length - p.bars : i0, b = p.mode === 'lastbars' ? B.length - 1 : i1;
-    drawProfile(env, profileOf(B, a, b, m.row), p, ch.pw, ch.pw * p.width / 100, 'right');
+    edgeProfile(env, profileOf(B, a, b, m.row), p);
   },
   info: () => '',
 };
-function drawProfile(env, map, p, x0, width, side) {
+function edgeProfile(env, map, p) { const R = p.side === 'right'; drawProfile(env, map, p, R ? env.ch.pw : 0, env.ch.pw * p.width / 100, R ? 'right' : 'left', true); }
+function drawProfile(env, map, p, x0, width, side, edge = side === 'right') {
   const { g, ch, m, pane } = env, va = valueArea(map, p.va / 100); if (!va) return;
   const pxRow = pane.h / ((pane.max - pane.min) / m.row), k = Math.max(1, Math.ceil(2 / pxRow)), merged = new Map();
   for (const [r, o] of map) { const kk = Math.floor(r / k), x = merged.get(kk); if (x) { x[0] += o[0]; x[1] += o[1]; } else merged.set(kk, [o[0], o[1]]); }
@@ -170,26 +172,26 @@ function drawProfile(env, map, p, x0, width, side) {
     const a = inVa ? 0.5 : 0.22;
     if (p.split) {
       const ws = s / (s + q || 1) * w;
-      g.fillStyle = `rgba(229,87,77,${a})`; side === 'right' ? g.fillRect(x0 - w, y1, ws, h) : g.fillRect(x0, y1, ws, h);
-      g.fillStyle = `rgba(61,187,138,${a})`; side === 'right' ? g.fillRect(x0 - w + ws, y1, w - ws, h) : g.fillRect(x0 + ws, y1, w - ws, h);
-    } else { g.fillStyle = `rgba(185,178,163,${a})`; side === 'right' ? g.fillRect(x0 - w, y1, w, h) : g.fillRect(x0, y1, w, h); }
+      g.fillStyle = `${dnA(a)}`; side === 'right' ? g.fillRect(x0 - w, y1, ws, h) : g.fillRect(x0, y1, ws, h);
+      g.fillStyle = `${upA(a)}`; side === 'right' ? g.fillRect(x0 - w + ws, y1, w - ws, h) : g.fillRect(x0 + ws, y1, w - ws, h);
+    } else { g.fillStyle = inkA(a * 0.75); side === 'right' ? g.fillRect(x0 - w, y1, w, h) : g.fillRect(x0, y1, w, h); }
   }
   // labels for levels off the top or bottom of the chart stay pinned to that edge with an arrow, stacked
   let upN = 0, dnN = 0;
   const lab = (y, text, color) => {
     let yy = y, t = text; const top = pane.top + 10, bot = pane.top + pane.h - 10;
     if (y < top) { yy = top + 18 * upN++; t = '▲ ' + text; } else if (y > bot) { yy = bot - 18 * dnN++; t = '▼ ' + text; }
-    g.font = MONO10; const w = g.measureText(t).width + 10; g.fillStyle = 'rgba(14,14,13,.85)'; g.fillRect(ch.pw - w - 2, yy - 8, w, 16); g.fillStyle = color; g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(t, ch.pw - 7, yy);
+    g.font = MONO10; const w = g.measureText(t).width + 10; g.fillStyle = bgA(.85); g.fillRect(ch.pw - w - 2, yy - 8, w, 16); g.fillStyle = color; g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(t, ch.pw - 7, yy);
   };
-  const across = (y, color, dash, lw) => { g.strokeStyle = color; g.lineWidth = lw; g.setLineDash(dash); g.beginPath(); if (side === 'right') { g.moveTo(0, y); g.lineTo(ch.pw, y); } else { g.moveTo(x0, y); g.lineTo(x0 + width * 1.6, y); } g.stroke(); g.setLineDash([]); g.lineWidth = 1; };
+  const across = (y, color, dash, lw) => { g.strokeStyle = color; g.lineWidth = lw; g.setLineDash(dash); g.beginPath(); if (edge) { g.moveTo(0, y); g.lineTo(ch.pw, y); } else { g.moveTo(x0, y); g.lineTo(x0 + width * 1.6, y); } g.stroke(); g.setLineDash([]); g.lineWidth = 1; };
   if (p.lines) {
     const yh = pane.y((va.hi + 1) * m.row), yl = pane.y(va.lo * m.row);
-    across(yh, 'rgba(238,231,216,.5)', [5, 4], 1); across(yl, 'rgba(238,231,216,.5)', [5, 4], 1);
-    if (side === 'right') { lab(yh, 'VAH ' + ch.fmt((va.hi + 1) * m.row, m.sym.dp), '#EEE7D8'); lab(yl, 'VAL ' + ch.fmt(va.lo * m.row, m.sym.dp), '#EEE7D8'); }
+    across(yh, inkA(.5), [5, 4], 1); across(yl, inkA(.5), [5, 4], 1);
+    if (edge) { lab(yh, 'VAH ' + ch.fmt((va.hi + 1) * m.row, m.sym.dp), T.text); lab(yl, 'VAL ' + ch.fmt(va.lo * m.row, m.sym.dp), T.text); }
   }
   if (p.poc) {
-    const y = pane.y((va.poc + 0.5) * m.row); across(y, '#F2B53A', [], 1.4);
-    if (side === 'right') lab(y, 'POC ' + ch.fmt((va.poc + 0.5) * m.row, m.sym.dp), '#F2B53A');
+    const y = pane.y((va.poc + 0.5) * m.row); across(y, T.amber, [], 1.4);
+    if (edge) lab(y, 'POC ' + ch.fmt((va.poc + 0.5) * m.row, m.sym.dp), T.amber);
   }
 }
 
@@ -230,9 +232,9 @@ const hvn = {
       const end = z.end ?? B.length + 30; if (end < i0 || z.i0 > i1) continue;
       const x1 = Math.max(0, ch.x(z.i0) - ch.bw / 2), x2 = Math.min(ch.pw, ch.x(end) + ch.bw / 2), y = pane.y(z.hi), h = Math.max(3, pane.y(z.lo) - y);
       const buy = z.buy >= 0.5, live = z.end == null;
-      g.fillStyle = buy ? `rgba(64,140,180,${live ? 0.34 : 0.12})` : `rgba(242,181,58,${live ? 0.3 : 0.1})`; g.fillRect(x1, y, x2 - x1, h);
-      if (live) { g.fillStyle = buy ? 'rgba(96,178,220,.8)' : 'rgba(242,181,58,.8)'; g.fillRect(x1, y, x2 - x1, 1); g.fillRect(x1, y + h - 1, x2 - x1, 1); }
-      if (p.text && x2 - x1 > 70) { const t = `${fx(z.v, 0)} | ${Math.round(Math.max(z.buy, 1 - z.buy) * 100)}%`; g.font = MONO10; g.textAlign = 'left'; g.textBaseline = 'middle'; const lx = Math.max(x1, 0) + 6; g.fillStyle = 'rgba(14,14,13,.7)'; g.fillRect(lx - 3, y + h / 2 - 7, g.measureText(t).width + 6, 14); g.fillStyle = '#EEE7D8'; g.fillText(t, lx, y + h / 2); }
+      g.fillStyle = buy ? `rgba(64,140,180,${live ? 0.34 : 0.12})` : amA(live ? 0.3 : 0.1); g.fillRect(x1, y, x2 - x1, h);
+      if (live) { g.fillStyle = buy ? 'rgba(96,178,220,.8)' : amA(.8); g.fillRect(x1, y, x2 - x1, 1); g.fillRect(x1, y + h - 1, x2 - x1, 1); }
+      if (p.text && x2 - x1 > 70) { const t = `${fx(z.v, 0)} | ${Math.round(Math.max(z.buy, 1 - z.buy) * 100)}%`; g.font = MONO10; g.textAlign = 'left'; g.textBaseline = 'middle'; const lx = Math.max(x1, 0) + 6; g.fillStyle = bgA(.7); g.fillRect(lx - 3, y + h / 2 - 7, g.measureText(t).width + 6, 14); g.fillStyle = T.text; g.fillText(t, lx, y + h / 2); }
     }
   },
   info: z => `${z.filter(x => x.end == null).length} untouched`,
@@ -253,8 +255,8 @@ const bubbles = {
       const x = ch.tx(o.t), y = pane.y(o.p), r = Math.min(46, 6 + 9 * Math.sqrt(o.usd / thr)) * p.scale;
       if (x + r < 0 || x - r > ch.pw) continue;
       vis.push({ o, x, y, r });
-      g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = o.s > 0 ? `rgba(61,187,138,${p.opacity})` : `rgba(229,87,77,${p.opacity})`; g.fill();
-      g.lineWidth = 1.2; g.strokeStyle = o.s > 0 ? '#7FE0B8' : '#FF9A90'; g.stroke(); g.lineWidth = 1;
+      g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = o.s > 0 ? `${upA(p.opacity)}` : `${dnA(p.opacity)}`; g.fill();
+      g.lineWidth = 1.2; g.strokeStyle = o.s > 0 ? T.upL : T.dnL; g.stroke(); g.lineWidth = 1;
     }
     if (p.label === 'none') return;
     // Labels last, biggest first; a label that would overlap one already drawn is skipped.
@@ -267,7 +269,7 @@ const bubbles = {
       const w = g.measureText(t).width + 4, h = fs + 3, bx = { l: v.x - w / 2, r: v.x + w / 2, t: v.y - h / 2, b: v.y + h / 2 };
       if (boxes.some(q => bx.l < q.r && bx.r > q.l && bx.t < q.b && bx.b > q.t)) continue;
       boxes.push(bx);
-      g.fillStyle = '#F6F0E2'; g.fillText(t, v.x, v.y);
+      g.fillStyle = T.text; g.fillText(t, v.x, v.y);
     }
   },
   info: (r, i, p) => '',
@@ -300,9 +302,9 @@ const trend = {
     const { g, ch, pane, i0, i1, B } = env, h = 7, y = pane.top + pane.h - h;
     for (let i = i0; i <= i1; i++) {
       const s = r.score[i]; if (!isN(s)) continue; const a = Math.min(1, Math.abs(s) / 70), chop = r.adx[i] < 18;
-      const c = s > 15 ? `rgba(61,187,138,${0.3 + 0.7 * a})` : s < -15 ? `rgba(229,87,77,${0.3 + 0.7 * a})` : 'rgba(143,136,123,.5)';
+      const c = s > 15 ? `${upA(0.3 + 0.7 * a)}` : s < -15 ? `${dnA(0.3 + 0.7 * a)}` : inkA(.3);
       g.fillStyle = c; g.fillRect(ch.x(i) - ch.bw / 2, y, ch.bw + 0.5, chop ? h / 2 : h);
-      if (p.tint && Math.abs(s) > 35) { g.fillStyle = s > 0 ? 'rgba(61,187,138,0.035)' : 'rgba(229,87,77,0.035)'; g.fillRect(ch.x(i) - ch.bw / 2, pane.top, ch.bw + 0.5, pane.h - h); }
+      if (p.tint && Math.abs(s) > 35) { g.fillStyle = s > 0 ? upA(0.035) : dnA(0.035); g.fillRect(ch.x(i) - ch.bw / 2, pane.top, ch.bw + 0.5, pane.h - h); }
     }
     const last = r.score[B.length - 1]; env.ch.app.trendNow = { score: last, adx: r.adx[B.length - 1] };
   },
@@ -322,7 +324,7 @@ const domination = {
     const wsum = bars.map((b, i) => { let x = 0, y = 0; for (let j = Math.max(0, i - p.smooth + 1); j <= i; j++) if (bars[j].bv != null) { x += bars[j].bv; y += bars[j].sv; } return x + y > 0 ? 100 * x / (x + y) - 50 : NaN; });
     return { pct, sm: wsum };
   },
-  draw(env, r) { hist(env, r.pct, v => v >= 0 ? 'rgba(61,187,138,.75)' : 'rgba(229,87,77,.75)'); line(env, r.sm, '#EEE7D8', 1.3); hline(env, 0, '#2E2C27'); },
+  draw(env, r) { hist(env, r.pct, v => v >= 0 ? upA(.75) : dnA(.75)); line(env, r.sm, T.text, 1.3); hline(env, 0, T.line2); },
   info(r, i, p) { const v = r.sm[i]; return isN(v) ? `buyers ${(50 + v).toFixed(0)}% / sellers ${(50 - v).toFixed(0)}% (last ${p.smooth} bars)` : 'no buy/sell data'; },
 };
 
@@ -334,23 +336,23 @@ const volume = {
     const { g, ch, pane, i0, i1, B } = env, w = Math.max(1, ch.bw * 0.7), yb = pane.y(0);
     for (let i = i0; i <= i1; i++) {
       const v = r.v[i], b = r.b[i], x = ch.x(i) - w / 2;
-      if (p.split && isN(b)) { const yv = pane.y(v), yb2 = pane.y(b); g.fillStyle = 'rgba(61,187,138,.8)'; g.fillRect(x, yb2, w, yb - yb2); g.fillStyle = 'rgba(229,87,77,.8)'; g.fillRect(x, yv, w, yb2 - yv); }
-      else { g.fillStyle = B[i].c >= B[i].o ? 'rgba(61,187,138,.6)' : 'rgba(229,87,77,.6)'; g.fillRect(x, pane.y(v), w, yb - pane.y(v)); }
+      if (p.split && isN(b)) { const yv = pane.y(v), yb2 = pane.y(b); g.fillStyle = upA(.8); g.fillRect(x, yb2, w, yb - yb2); g.fillStyle = dnA(.8); g.fillRect(x, yv, w, yb2 - yv); }
+      else { g.fillStyle = B[i].c >= B[i].o ? upA(.6) : dnA(.6); g.fillRect(x, pane.y(v), w, yb - pane.y(v)); }
     }
-    if (r.ma) line(env, r.ma, '#F2B53A', 1.2);
+    if (r.ma) line(env, r.ma, T.amber, 1.2);
   },
   info: (r, i) => `${fx(r.v[i])}${isN(r.b[i]) ? `  buy ${fx(r.b[i])} sell ${fx(r.v[i] - r.b[i])}` : ''}`,
 };
 const delta = {
   id: 'delta', name: 'Delta', group: 'Order flow', pane: 'sub', h: 70, def: {}, schema: {},
   calc: bars => ({ d: col(bars, 'delta') }),
-  draw(env, r) { hist(env, r.d, v => v >= 0 ? 'rgba(61,187,138,.85)' : 'rgba(229,87,77,.85)'); hline(env, 0, '#2E2C27'); },
+  draw(env, r) { hist(env, r.d, v => v >= 0 ? upA(.85) : dnA(.85)); hline(env, 0, T.line2); },
   info: (r, i) => isN(r.d[i]) ? fx(r.d[i]) : 'no data',
 };
 const deltaPct = {
   id: 'deltapct', name: 'Delta %', group: 'Order flow', pane: 'sub', h: 60, def: {}, schema: {},
   calc: bars => ({ d: bars.map(b => b.bv != null && b.v ? 100 * (b.bv - b.sv) / b.v : NaN) }),
-  draw(env, r) { hist(env, r.d, v => v >= 0 ? 'rgba(61,187,138,.85)' : 'rgba(229,87,77,.85)'); hline(env, 0, '#2E2C27'); },
+  draw(env, r) { hist(env, r.d, v => v >= 0 ? upA(.85) : dnA(.85)); hline(env, 0, T.line2); },
   info: (r, i) => isN(r.d[i]) ? r.d[i].toFixed(1) + '%' : 'no data',
 };
 const cvd = {
@@ -361,7 +363,7 @@ const cvd = {
   draw(env, r, p) {
     if (p.style === 'line') { line(env, r.v, '#7fb2ff', 1.5); return; }
     const { g, ch, pane, i0, i1 } = env, w = Math.max(1, ch.bw * 0.7);
-    for (let i = i0; i <= i1; i++) { const x = r.c[i]; if (!x.ok) continue; const y1 = pane.y(Math.max(x.o, x.c)), y2 = pane.y(Math.min(x.o, x.c)); g.fillStyle = x.c >= x.o ? '#3DBB8A' : '#E5574D'; g.fillRect(ch.x(i) - w / 2, y1, w, Math.max(1, y2 - y1)); }
+    for (let i = i0; i <= i1; i++) { const x = r.c[i]; if (!x.ok) continue; const y1 = pane.y(Math.max(x.o, x.c)), y2 = pane.y(Math.min(x.o, x.c)); g.fillStyle = x.c >= x.o ? T.up : T.dn; g.fillRect(ch.x(i) - w / 2, y1, w, Math.max(1, y2 - y1)); }
   },
   info: (r, i) => isN(r.v[i]) ? fx(r.v[i]) : 'no data',
 };
@@ -377,7 +379,7 @@ const bigflow = {
     for (const o of m.big) { if (o.usd < thr) continue; const i = Math.floor((o.t - B0) / tf); if (i >= 0 && i < out.length) out[i] += o.s * o.usd; }
     return { v: out };
   },
-  draw(env, r) { hist(env, r.v, v => v >= 0 ? 'rgba(61,187,138,.85)' : 'rgba(229,87,77,.85)'); hline(env, 0, '#2E2C27'); },
+  draw(env, r) { hist(env, r.v, v => v >= 0 ? upA(.85) : dnA(.85)); hline(env, 0, T.line2); },
   info: (r, i) => `net big $${fx(r.v[i], 0)}`,
 };
 const oi = {
@@ -432,7 +434,7 @@ const optwalls = {
     for (const [e, k, cp, oi] of OPT.rows) { if (pick && e !== pick[0]) continue; const M = cp === 'C' ? calls : puts; M.set(k, (M.get(k) || 0) + oi); }
     const top = M => [...M.entries()].sort((a, b) => b[1] - a[1]).slice(0, p.count);
     const tag = pick ? new Date(pick[1]).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : 'all expiries';
-    const lines = [...top(calls).map(([k, v], i) => [k, v, i, 'CALL WALL', '229,87,77']), ...top(puts).map(([k, v], i) => [k, v, i, 'PUT WALL', '61,187,138'])];
+    const lines = [...top(calls).map(([k, v], i) => [k, v, i, 'CALL WALL', T.dnRgb]), ...top(puts).map(([k, v], i) => [k, v, i, 'PUT WALL', T.upRgb])];
     let upN = 0, dnN = 0; const topY = pane.top + 10, botY = pane.top + pane.h - 10;
     g.font = MONO10; g.textBaseline = 'middle'; g.textAlign = 'left';
     for (const [k, v, i, name, rgb] of lines) {
@@ -444,7 +446,7 @@ const optwalls = {
       let yy = y, t = `${name}${i ? ' ' + (i + 1) : ''} ${ch.fmt(k, 0)} · ${tag} · ${Math.round(v).toLocaleString("en-US")} BTC`;
       if (y < topY) { yy = topY + 18 * upN++; t = '▲ ' + t; } else if (y > botY) { yy = botY - 18 * dnN++; t = '▼ ' + t; }
       const w = g.measureText(t).width + 10;
-      g.fillStyle = 'rgba(14,14,13,.85)'; g.fillRect(4, yy - 8, w, 16); g.fillStyle = `rgba(${rgb},${Math.max(a, 0.75)})`; g.fillText(t, 9, yy);
+      g.fillStyle = bgA(.85); g.fillRect(4, yy - 8, w, 16); g.fillStyle = `rgba(${rgb},${Math.max(a, 0.75)})`; g.fillText(t, 9, yy);
     }
   },
   info: () => '',
@@ -452,7 +454,7 @@ const optwalls = {
 
 // developing point of control for each day
 const dpoc = {
-  id: 'dpoc', heavy: true, name: 'Developing POC', group: 'Order flow', pane: 'main', def: { color: '#F2B53A' }, schema: { color: { label: 'Color', type: 'color' } },
+  id: 'dpoc', heavy: true, name: 'Developing POC', group: 'Order flow', pane: 'main', def: { color: '#FF9F0A' }, schema: { color: { label: 'Color', type: 'color' } },
   calc(bars, p, { row }) {
     const out = ta.nan(bars.length); let day = -1, map = null, best = null, bv = -1;
     bars.forEach((b, i) => {
@@ -495,7 +497,7 @@ const stacked = {
     const { g, ch, pane, i0, i1, B } = env;
     for (const s of z) {
       const e = s.end ?? B.length + 30; if (e < i0 || s.i > i1) continue;
-      g.fillStyle = s.side > 0 ? 'rgba(59,232,160,.22)' : 'rgba(255,107,107,.22)';
+      g.fillStyle = s.side > 0 ? upA(.22) : dnA(.22);
       g.fillRect(ch.x(s.i) - ch.bw / 2, pane.y(s.hi), ch.x(e) - ch.x(s.i) + ch.bw, Math.max(2, pane.y(s.lo) - pane.y(s.hi)));
     }
   },
@@ -536,7 +538,7 @@ const donchian = {
 const supertrendS = {
   id: 'supertrend', name: 'Supertrend', group: 'Trend', pane: 'main', def: { len: 10, mult: 3 }, schema: { len: { label: 'ATR length', min: 2, max: 200 }, mult: { label: 'Multiplier', min: 0.5, max: 10, step: 0.1 } },
   calc: (bars, p) => ta.supertrend(bars, p.len, p.mult),
-  draw(env, r) { line(env, r.line.map((v, i) => r.dir[i] > 0 ? v : NaN), '#3DBB8A', 1.6); line(env, r.line.map((v, i) => r.dir[i] < 0 ? v : NaN), '#E5574D', 1.6); },
+  draw(env, r) { line(env, r.line.map((v, i) => r.dir[i] > 0 ? v : NaN), T.up, 1.6); line(env, r.line.map((v, i) => r.dir[i] < 0 ? v : NaN), T.dn, 1.6); },
   info: (r, i) => `${r.dir[i] > 0 ? 'up' : 'down'} ${fx(r.line[i])}`,
 };
 const psarS = {
@@ -555,8 +557,8 @@ const ichimoku = {
   },
   draw(env, r) {
     const e2 = { ...env, i1: env.i1 + 30 };
-    band(e2, r.A.map((v, i) => v >= r.B[i] ? v : NaN), r.B.map((v, i) => r.A[i] >= v ? v : NaN), 'rgba(61,187,138,.12)');
-    band(e2, r.B.map((v, i) => v > r.A[i] ? v : NaN), r.A.map((v, i) => r.B[i] > v ? v : NaN), 'rgba(229,87,77,.12)');
+    band(e2, r.A.map((v, i) => v >= r.B[i] ? v : NaN), r.B.map((v, i) => r.A[i] >= v ? v : NaN), upA(.12));
+    band(e2, r.B.map((v, i) => v > r.A[i] ? v : NaN), r.A.map((v, i) => r.B[i] > v ? v : NaN), dnA(.12));
     line(env, r.conv, '#5fb0ff', 1); line(env, r.base, '#ff8787', 1);
   },
   info: (r, i) => `conv ${fx(r.conv[i])} base ${fx(r.base[i])}`,
@@ -605,23 +607,23 @@ const ib = {
 const sessionHL = {
   id: 'sessionhl', name: 'Day High / Low', group: 'Levels', pane: 'main', def: {}, schema: {},
   calc(bars) { const h = ta.nan(bars.length), l = ta.nan(bars.length); for (const d of days(bars)) { let a = -Infinity, b = Infinity; for (let i = d.i0; i <= d.i1; i++) { a = Math.max(a, bars[i].h); b = Math.min(b, bars[i].l); h[i] = a; l[i] = b; } } return { h, l }; },
-  draw(env, r) { stepLine(env, r.h, 'rgba(255,255,255,.4)', 1, [2, 2]); stepLine(env, r.l, 'rgba(255,255,255,.4)', 1, [2, 2]); }, info: (r, i) => `${fx(r.h[i])} / ${fx(r.l[i])}`,
+  draw(env, r) { stepLine(env, r.h, inkA(.4), 1, [2, 2]); stepLine(env, r.l, inkA(.4), 1, [2, 2]); }, info: (r, i) => `${fx(r.h[i])} / ${fx(r.l[i])}`,
 };
 
 // ------------------------------------------------------------------ oscillators (sub panes)
 const osc = (id, name, group, def, schema, calc, opts = {}) => ({
   id, name, group, pane: 'sub', h: opts.h || 70, def, schema, calc, fixed: opts.fixed, dp: opts.dp,
-  draw(env, r, p) { for (const lv of opts.levels ? opts.levels(p) : []) hline(env, lv, '#2E2C27', [3, 3]); (opts.paint || ((e, rr) => line(e, rr.v, p.color || '#7fb2ff', 1.5)))(env, r, p); },
+  draw(env, r, p) { for (const lv of opts.levels ? opts.levels(p) : []) hline(env, lv, T.line2, [3, 3]); (opts.paint || ((e, rr) => line(e, rr.v, p.color || '#7fb2ff', 1.5)))(env, r, p); },
   info: opts.info || ((r, i) => fx(r.v[i])),
 });
 const SUBS = [
   osc('rsi', 'RSI', 'Oscillators', { len: 14, color: '#b197fc', lo: 30, hi: 70 }, { len: { label: 'Length', min: 2, max: 200 }, color: { label: 'Color', type: 'color' }, lo: { label: 'Oversold', min: 1, max: 50 }, hi: { label: 'Overbought', min: 50, max: 99 } }, (b, p) => ({ v: ta.rsi(col(b, 'c'), p.len) }), { fixed: [0, 100], levels: p => [p.lo, 50, p.hi], dp: 0 }),
   osc('macd', 'MACD', 'Oscillators', { f: 12, s: 26, sig: 9 }, { f: { label: 'Fast', min: 2, max: 200 }, s: { label: 'Slow', min: 2, max: 400 }, sig: { label: 'Signal', min: 2, max: 100 } }, (b, p) => ta.macdFull(col(b, 'c'), p.f, p.s, p.sig), {
-    paint(env, r) { hist(env, r.hist, v => v >= 0 ? 'rgba(61,187,138,.7)' : 'rgba(229,87,77,.7)'); line(env, r.macd, '#5fb0ff', 1.4); line(env, r.signal, '#ffa94d', 1.2); }, info: (r, i) => `${fx(r.macd[i])} / ${fx(r.signal[i])}`, levels: () => [0] }),
+    paint(env, r) { hist(env, r.hist, v => v >= 0 ? upA(.7) : dnA(.7)); line(env, r.macd, '#5fb0ff', 1.4); line(env, r.signal, '#ffa94d', 1.2); }, info: (r, i) => `${fx(r.macd[i])} / ${fx(r.signal[i])}`, levels: () => [0] }),
   osc('stoch', 'Stochastic', 'Oscillators', { k: 14, d: 3, sm: 3 }, { k: { label: '%K', min: 2, max: 200 }, d: { label: '%D', min: 1, max: 50 }, sm: { label: 'Smooth', min: 1, max: 50 } }, (b, p) => ta.stoch(b, p.k, p.d, p.sm), { fixed: [0, 100], levels: () => [20, 80], paint(env, r) { line(env, r.k, '#5fb0ff', 1.4); line(env, r.d, '#ffa94d', 1.2); }, info: (r, i) => `${fx(r.k[i], 1)} / ${fx(r.d[i], 1)}` }),
   osc('stochrsi', 'Stochastic RSI', 'Oscillators', { rl: 14, sl: 14, k: 3, d: 3 }, { rl: { label: 'RSI length', min: 2, max: 200 }, sl: { label: 'Stoch length', min: 2, max: 200 }, k: { label: '%K', min: 1, max: 50 }, d: { label: '%D', min: 1, max: 50 } }, (b, p) => ta.stochRsi(col(b, 'c'), p.rl, p.sl, p.k, p.d), { fixed: [0, 100], levels: () => [20, 80], paint(env, r) { line(env, r.k, '#5fb0ff', 1.4); line(env, r.d, '#ffa94d', 1.2); }, info: (r, i) => `${fx(r.k[i], 1)} / ${fx(r.d[i], 1)}` }),
   osc('atr', 'ATR', 'Volatility', { len: 14, color: '#ffa94d' }, { len: { label: 'Length', min: 1, max: 500 }, color: { label: 'Color', type: 'color' } }, (b, p) => ({ v: ta.atr(b, p.len) })),
-  osc('adx', 'ADX / DMI', 'Trend', { len: 14 }, { len: { label: 'Length', min: 2, max: 200 } }, (b, p) => ta.dmi(b, p.len), { levels: () => [20, 25], paint(env, r) { line(env, r.adx, '#F2B53A', 1.6); line(env, r.pdi, '#3DBB8A', 1); line(env, r.mdi, '#E5574D', 1); }, info: (r, i) => `ADX ${fx(r.adx[i], 1)} +DI ${fx(r.pdi[i], 1)} -DI ${fx(r.mdi[i], 1)}` }),
+  osc('adx', 'ADX / DMI', 'Trend', { len: 14 }, { len: { label: 'Length', min: 2, max: 200 } }, (b, p) => ta.dmi(b, p.len), { levels: () => [20, 25], paint(env, r) { line(env, r.adx, T.amber, 1.6); line(env, r.pdi, T.up, 1); line(env, r.mdi, T.dn, 1); }, info: (r, i) => `ADX ${fx(r.adx[i], 1)} +DI ${fx(r.pdi[i], 1)} -DI ${fx(r.mdi[i], 1)}` }),
   osc('cci', 'CCI', 'Oscillators', { len: 20, color: '#66d9e8' }, { len: { label: 'Length', min: 2, max: 500 }, color: { label: 'Color', type: 'color' } }, (b, p) => ({ v: ta.cci(b, p.len) }), { levels: () => [-100, 0, 100] }),
   osc('mfi', 'Money Flow Index', 'Volume', { len: 14, color: '#69db7c' }, { len: { label: 'Length', min: 2, max: 200 }, color: { label: 'Color', type: 'color' } }, (b, p) => ({ v: ta.mfi(b, p.len) }), { fixed: [0, 100], levels: () => [20, 80], dp: 0 }),
   osc('obv', 'On Balance Volume', 'Volume', { color: '#74c0fc' }, { color: { label: 'Color', type: 'color' } }, b => ({ v: ta.obv(b) })),

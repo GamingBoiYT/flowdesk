@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>FlowDesk</title>
 <meta name="description" content="FlowDesk: order flow charts with heatmap, footprint, volume profile, HVN levels and big trades.">
-<meta name="theme-color" content="#0E0E0D">
+<meta name="theme-color" content="#0B0B0D">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,9 +14,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/roboto-mono.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css?v=1797670188">
+<link rel="stylesheet" href="css/app.css?v=1797672935">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -28,7 +27,7 @@
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
 </svg>
 
-<header id="top">
+<header id="top" class="glass">
   <div class="bar">
     <span class="mark" aria-label="FlowDesk"><i></i><i></i><i></i><b>FlowDesk</b></span>
     <button id="mkt" class="mkt" aria-haspopup="menu" aria-expanded="false"><span id="mktName">BTCUSDT</span><small id="mktVenue">Binance Spot</small><svg class="ic sm"><use href="#i-chev"/></svg></button>
@@ -36,9 +35,9 @@
     <div id="styles" class="seg desk-only" role="radiogroup" aria-label="Chart style"></div>
     <span class="spacer"></span>
     <div class="tiles" id="tiles">
-      <div class="tile" data-k="last"><span class="tl">Last</span><span class="flap" id="tLast"></span></div>
-      <div class="tile" data-k="buy"><span class="tl">Buyers 60s</span><span class="flap" id="tBuy"></span></div>
-      <div class="tile" data-k="trend"><span class="tl">Trend</span><span class="flap" id="tTrend"></span></div>
+      <div class="tile" data-k="last"><span class="tl">Last</span><span class="tv" id="tLast">–</span></div>
+      <div class="tile" data-k="buy"><span class="tl">Buyers 60s</span><span class="tv" id="tBuy">–</span></div>
+      <div class="tile" data-k="trend"><span class="tl">Trend</span><span class="tv" id="tTrend">–</span></div>
     </div>
     <div class="tools">
       <button id="bInd" class="icon" title="Indicators" aria-label="Indicators"><svg class="ic"><use href="#i-layers"/></svg></button>
@@ -47,8 +46,8 @@
       <span id="status" title="Connection"><i></i><b>Connecting</b></span>
     </div>
   </div>
+  <div id="banner" hidden></div>
 </header>
-<div id="banner" hidden></div>
 <main>
   <canvas id="chart" aria-label="Price chart"></canvas>
   <canvas id="dom" hidden aria-label="Price ladder"></canvas>
@@ -56,7 +55,7 @@
 
 <div id="mktMenu" class="menu" role="menu" hidden></div>
 
-<dialog id="dInd" class="sheet">
+<dialog id="dInd" class="sheet" tabindex="-1">
   <div class="dh"><h2>Indicators</h2><span class="dh-sub" id="indMode"></span><button class="icon" data-close aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div>
   <div class="dbody">
     <input id="indSearch" type="search" placeholder="Search indicators" autocomplete="off">
@@ -76,11 +75,12 @@
   </div>
 </dialog>
 
-<dialog id="dSet" class="sheet">
+<dialog id="dSet" class="sheet" tabindex="-1">
   <div class="dh"><h2>Settings</h2><button class="icon" data-close aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div>
+  <div class="tabs seg" id="setTabs" role="tablist" aria-label="Settings sections"></div>
   <div class="dbody" id="setBody"></div>
 </dialog>
 
-<script type="module" src="js/main.js?v=1797670188"></script>
+<script type="module" src="js/main.js?v=1797672935"></script>
 </body>
 </html>

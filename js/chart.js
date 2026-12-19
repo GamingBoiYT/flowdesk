@@ -1,12 +1,9 @@
 // Canvas chart: price pane (candles / footprint / cluster), sub-panes, axes, pan & zoom by mouse or touch.
-import { STUDY_MAP } from './studies.js?v=1797670188';
+import { STUDY_MAP } from './studies.js?v=1797672935';
 
-const C = {
-  bg: '#0E0E0D', grid: '#1A1917', axis: '#8E877A', text: '#EEE7D8', up: '#3DBB8A', dn: '#E5574D',
-  upF: 'rgba(61,187,138,', dnF: 'rgba(229,87,77,', cross: '#5C574D', line: '#26241F', tile: '#1B1A18', amber: '#F2B53A',
-};
+import { T as C, upA, dnA, inkA, bgA } from './theme.js?v=1797672935';
 const MONO = (px, w = 500) => `${w} ${px}px "Roboto Mono Variable", ui-monospace, Menlo, monospace`;
-const SANS = (px, w = 500) => `${w} ${px}px "Inter Variable", system-ui, sans-serif`;
+const SANS = (px, w = 500) => `${w} ${px}px -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "Inter Variable", system-ui, sans-serif`;
 export const COLORS = C;
 
 export class Chart {
@@ -35,7 +32,7 @@ export class Chart {
     const subs = this.app.studies.filter(s => s.on && STUDY_MAP[s.id] && STUDY_MAP[s.id].pane === 'sub');
     const avail = H - timeH, subH = subs.length ? Math.min(avail * 0.45, subs.reduce((a, s) => a + (s.h || 70), 0)) : 0;
     const scale = subs.length ? subH / subs.reduce((a, s) => a + (s.h || 70), 0) : 1;
-    this.main = this.pane('main', 0, avail - subH);
+    const top0 = Math.min(this.topInset || 0, avail * 0.4); this.main = this.pane('main', top0, avail - subH - top0);
     let y = avail - subH; this.subs = [];
     for (const s of subs) { const h = (s.h || 70) * scale; this.subs.push({ st: s, p: this.pane(s.uid, y, h) }); y += h; }
     this.timeY = avail;
@@ -72,7 +69,7 @@ export class Chart {
     const B = m.bars;
     if (!B.length) { g.fillStyle = C.axis; g.font = SANS(13); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(m.status || 'Loading…', this.W / 2, this.H / 2); return; }
     const right = this.app.set.rightBars ?? 8;
-    if (this.follow || this.end == null) this.end = B.length - 1 + right;
+    if (this.follow || this.end == null) this.end = B.length - 1 + (this.gap ?? right);
     this.end = Math.max(5, Math.min(this.end, B.length - 1 + this.pw / this.bw - 5));
     const i0 = Math.max(0, Math.floor(this.idxAt(0)) - 1), i1 = Math.min(B.length - 1, Math.ceil(this.idxAt(this.pw)) + 1);
     this.i0 = i0; this.i1 = i1;
@@ -151,7 +148,7 @@ export class Chart {
     }
     if (p === this.main) {
       const m = this.m, L = m.bars[m.bars.length - 1], y = p.y(L.c);
-      if (y > p.top && y < p.top + p.h) { g.fillStyle = L.c >= L.o ? C.up : C.dn; g.fillRect(this.pw + 1, y - 9, this.axisW - 1, 18); g.fillStyle = '#0E0E0D'; g.font = MONO(10.5, 650); g.fillText(this.fmt(L.c, m.sym.dp), this.pw + 5, y); }
+      if (y > p.top && y < p.top + p.h) { g.fillStyle = L.c >= L.o ? C.up : C.dn; g.fillRect(this.pw + 1, y - 9, this.axisW - 1, 18); g.fillStyle = C.onTag; g.font = MONO(10.5, 650); g.fillText(this.fmt(L.c, m.sym.dp), this.pw + 5, y); }
     }
   }
   compact(v, dp, main = false) {
@@ -178,11 +175,11 @@ export class Chart {
   legend(studies, res) {
     if (this.app.set.legend === false || this.app.phone) return;
     const g = this.g; g.font = SANS(11, 550); g.textAlign = 'left'; g.textBaseline = 'top';
-    let y = 6; const i = Math.min(this.i1, this.crossIdx ?? this.m.bars.length - 1);
+    let y = this.main.top + 6; const i = Math.min(this.i1, this.crossIdx ?? this.m.bars.length - 1);
     for (const s of studies) {
       const d = STUDY_MAP[s.id]; if (d.pane !== 'main' || d.noLegend) continue;
       const r = res.get(s.uid), txt = `${s.name || d.name}${s.err ? '  ⚠ ' + s.err : ''}  ${r && d.info ? d.info(r, i, s.p) : ''}`;
-      g.fillStyle = 'rgba(14,14,13,.72)'; g.fillRect(6, y - 2, g.measureText(txt).width + 10, 16);
+      g.fillStyle = bgA(.72); g.fillRect(6, y - 2, g.measureText(txt).width + 10, 16);
       g.fillStyle = s.p.color || C.text; g.fillText(txt, 11, y); y += 17;
     }
   }
@@ -224,7 +221,7 @@ export class Chart {
     const w = this.bw * 0.86;
     for (const [r, [s, q]] of rows) {
       const y1 = p.y((r + 1) * size), y2 = p.y(r * size), t = (s + q) / mx, d = q - s;
-      g.fillStyle = (d >= 0 ? C.upF : C.dnF) + (0.18 + 0.75 * t).toFixed(2) + ')';
+      g.fillStyle = d >= 0 ? upA((0.18 + 0.75 * t).toFixed(2)) : dnA((0.18 + 0.75 * t).toFixed(2));
       g.fillRect(x - w / 2, y1, w * (0.25 + 0.75 * t), Math.max(1, y2 - y1 - (y2 - y1 > 3 ? 1 : 0)));
     }
     if (poc != null) { g.strokeStyle = C.amber; g.strokeRect(x - w / 2, p.y((poc + 1) * size), w, Math.max(1, p.y(poc * size) - p.y((poc + 1) * size))); }
@@ -243,18 +240,18 @@ export class Chart {
     const dec = this.app.qtyDp;
     for (const [r, [s, q]] of rows) {
       const y1 = p.y((r + 1) * size), y2 = p.y(r * size), h = y2 - y1, t = (s + q) / mx, d = q - s;
-      g.fillStyle = (d >= 0 ? C.upF : C.dnF) + (0.08 + 0.42 * Math.min(1, Math.abs(d) / (mx * 0.5 || 1))).toFixed(2) + ')';
+      { const al = (0.08 + 0.42 * Math.min(1, Math.abs(d) / (mx * 0.5 || 1))).toFixed(2); g.fillStyle = d >= 0 ? upA(al) : dnA(al); }
       g.fillRect(left, y1 + 0.5, w, Math.max(1, h - 1));
       // volume bar behind numbers
-      g.fillStyle = 'rgba(238,231,216,.05)'; g.fillRect(left, y1 + 0.5, w * t, Math.max(1, h - 1));
+      g.fillStyle = inkA(.05); g.fillRect(left, y1 + 0.5, w * t, Math.max(1, h - 1));
       const below = rows.get(r - 1), above = rows.get(r + 1);
       const buyImb = below && q >= ratio * Math.max(below[0], 1e-12) && q > 0, sellImb = above && s >= ratio * Math.max(above[1], 1e-12) && s > 0;
-      g.textAlign = 'right'; g.fillStyle = sellImb ? '#FF8A7E' : '#D9D2C2'; g.font = MONO(fs, sellImb ? 700 : 450);
+      g.textAlign = 'right'; g.fillStyle = sellImb ? T.dnL : C.ink2; g.font = MONO(fs, sellImb ? 700 : 450);
       g.fillText(this.qty(s, dec), x - 3, y1 + h / 2);
-      g.textAlign = 'left'; g.fillStyle = buyImb ? '#6BE3B2' : '#D9D2C2'; g.font = MONO(fs, buyImb ? 700 : 450);
+      g.textAlign = 'left'; g.fillStyle = buyImb ? T.upL : C.ink2; g.font = MONO(fs, buyImb ? 700 : 450);
       g.fillText(this.qty(q, dec), x + 3, y1 + h / 2);
     }
-    g.fillStyle = 'rgba(238,231,216,.22)'; g.fillRect(x - 0.5, p.y(b.h), 1, p.y(b.l) - p.y(b.h));
+    g.fillStyle = inkA(.22); g.fillRect(x - 0.5, p.y(b.h), 1, p.y(b.l) - p.y(b.h));
     if (poc != null) { g.strokeStyle = C.amber; g.lineWidth = 1.2; g.strokeRect(left, p.y((poc + 1) * size), w, p.y(poc * size) - p.y((poc + 1) * size)); g.lineWidth = 1; }
     this.bodyMark(b, x, w);
     // bar summary under the bar
@@ -278,7 +275,7 @@ export class Chart {
     g.moveTo(Math.round(this.x(i)) + 0.5, 0); g.lineTo(Math.round(this.x(i)) + 0.5, this.timeY);
     g.moveTo(0, Math.round(ms.y) + 0.5); g.lineTo(this.pw, Math.round(ms.y) + 0.5); g.stroke(); g.setLineDash([]);
     const inMain = ms.y < this.main.top + this.main.h, pane = inMain ? this.main : (this.subs.find(s => ms.y >= s.p.top && ms.y < s.p.top + s.p.h) || {}).p;
-    if (pane) { const v = pane.v(ms.y); g.fillStyle = '#3A372F'; g.fillRect(this.pw + 1, ms.y - 9, this.axisW - 1, 18); g.fillStyle = C.text; g.font = MONO(10.5, 600); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(inMain ? this.fmt(v, this.m.sym.dp) : this.compact(v), this.pw + 4, ms.y); }
+    if (pane) { const v = pane.v(ms.y); g.fillStyle = C.tag; g.fillRect(this.pw + 1, ms.y - 9, this.axisW - 1, 18); g.fillStyle = C.text; g.font = MONO(10.5, 600); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(inMain ? this.fmt(v, this.m.sym.dp) : this.compact(v), this.pw + 4, ms.y); }
     const b = B[i], d = new Date(b.t), dv = b.bv != null ? b.bv - b.sv : null;
     const lines = [
       `${d.toLocaleDateString([], { day: '2-digit', month: 'short' })} ${d.toTimeString().slice(0, 8)}`,
@@ -287,12 +284,19 @@ export class Chart {
       dv == null ? 'Delta: no data for this bar' : `Buy ${this.qty(b.bv, 2)}  Sell ${this.qty(b.sv, 2)}  Δ ${dv >= 0 ? '+' : ''}${this.qty(dv, 2)}`,
     ];
     g.font = MONO(10.5); const w = Math.max(...lines.map(l => g.measureText(l).width)) + 20, x0 = ms.x + 16 + w > this.pw ? ms.x - 16 - w : ms.x + 16, y0 = Math.min(ms.y + 12, this.timeY - lines.length * 15 - 10);
-    const th = lines.length * 16 + 14; g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 14; g.shadowOffsetY = 4; g.fillStyle = 'rgba(27,26,24,.96)'; g.fillRect(x0, y0, w, th); g.restore(); g.strokeStyle = '#34312A'; g.strokeRect(x0 + .5, y0 + .5, w - 1, th - 1);
+    const th = lines.length * 16 + 14; g.save(); g.shadowColor = 'rgba(0,0,0,.28)'; g.shadowBlur = 18; g.shadowOffsetY = 6; g.fillStyle = C.tip; g.fillRect(x0, y0, w, th); g.restore(); g.strokeStyle = C.line2; g.strokeRect(x0 + .5, y0 + .5, w - 1, th - 1);
     g.textAlign = 'left'; g.textBaseline = 'top'; lines.forEach((l, k) => { g.fillStyle = k ? C.text : C.axis; g.fillText(l, x0 + 10, y0 + 8 + k * 16); });
-    const tl = d.toTimeString().slice(0, 8), tw = g.measureText(tl).width + 12; g.fillStyle = '#3A372F'; g.fillRect(this.x(i) - tw / 2, this.timeY + 1, tw, 16); g.fillStyle = C.text; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(tl, this.x(i), this.timeY + 9);
+    const tl = d.toTimeString().slice(0, 8), tw = g.measureText(tl).width + 12; g.fillStyle = C.tag; g.fillRect(this.x(i) - tw / 2, this.timeY + 1, tw, 16); g.fillStyle = C.text; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(tl, this.x(i), this.timeY + 9);
   }
 
   // ---------------------------------------------------------------- interaction
+  // When the newest bar is on screen the chart follows it and keeps the empty space you dragged in on the right.
+  settle() {
+    const B = this.m && this.m.bars; if (!B || !B.length || this.end == null) return;
+    const last = B.length - 1;
+    if (this.end >= last - 0.5) { this.follow = true; this.gap = Math.max(0, this.end - last); } else this.follow = false;
+  }
+  reset() { this.yAuto = true; this.follow = true; this.gap = null; this.invalidate(); }
   // momentum after a flick: the chart keeps gliding and eases to a stop
   fling(samples) {
     const now = performance.now(), recent = samples.filter(s => now - s[0] < 90); if (recent.length < 2) return;
@@ -302,8 +306,8 @@ export class Chart {
     const step = t => {
       if (this.mom !== mom) return; const dt = Math.min(40, t - last); last = t;
       this.end -= mom.v * dt / this.bw; mom.v *= Math.pow(0.94, dt / 16); this.follow = false; this.invalidate();
-      const B = this.m && this.m.bars; if (B && this.end >= B.length - 1 + (this.app.set.rightBars ?? 8)) { this.follow = true; this.mom = null; return; }
-      if (Math.abs(mom.v) > 0.02) requestAnimationFrame(step); else this.mom = null;
+      const B = this.m && this.m.bars; if (B) this.end = Math.max(5, Math.min(this.end, B.length - 1 + this.pw / this.bw - 5));
+      if (Math.abs(mom.v) > 0.02) requestAnimationFrame(step); else { this.mom = null; this.settle(); }
     };
     requestAnimationFrame(step);
   }
@@ -316,7 +320,7 @@ export class Chart {
         const [a, b] = [...pts.values()]; pinch = { d: Math.abs(a.x - b.x) || 1, bw: this.bw, end: this.end, cx: (a.x + b.x) / 2, dy: Math.abs(a.y - b.y) || 1, rng: [this.yMin, this.yMax] }; drag = null; return;
       }
       const now = Date.now();
-      if (now - lastTap < 300) { this.yAuto = true; this.follow = true; this.invalidate(); }
+      if (now - lastTap < 300) this.reset();
       lastTap = now;
       this.mom = null;
       drag = { x: p.x, y: p.y, end: this.end, yMin: this.yMin, yMax: this.yMax, axis: p.x > this.pw, moved: false, touch: e.pointerType === 'touch', samples: [[performance.now(), p.x]] };
@@ -355,7 +359,7 @@ export class Chart {
       if (drag && !drag.moved && !drag.touch && drag.cross) this.mouse = null;
       if (drag && drag.moved && !drag.axis && !drag.cross) this.fling(drag.samples);
       drag = null;
-      const B = this.m && this.m.bars; if (B && this.end >= B.length - 1 + 2) this.follow = true;
+      if (!this.mom) this.settle();
       this.invalidate();
     };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -365,10 +369,9 @@ export class Chart {
       if (p.x > this.pw || e.shiftKey) { const f = Math.exp(e.deltaY / 400), mid = (this.yMin + this.yMax) / 2, h = (this.yMax - this.yMin) * f; this.yAuto = false; this.yMin = mid - h / 2; this.yMax = mid + h / 2; this.invalidate(); return; }
       const idx = this.end - (this.pw - p.x - this.bw / 2) / this.bw, f = Math.exp(-e.deltaY / 500);
       this.bw = Math.max(1.5, Math.min(240, this.bw * f)); this.end = idx + (this.pw - p.x - this.bw / 2) / this.bw;
-      const B = this.m && this.m.bars; this.follow = !!B && this.end >= B.length - 1;
-      this.invalidate();
+      this.settle(); this.invalidate();
     }, { passive: false });
-    cv.addEventListener('dblclick', () => { this.yAuto = true; this.follow = true; this.invalidate(); });
+    cv.addEventListener('dblclick', () => this.reset());
     new ResizeObserver(() => this.invalidate()).observe(cv);
   }
 }

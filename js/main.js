@@ -1,17 +1,18 @@
-import { BUILTIN, TIMEFRAMES, customSymbol, autoRow } from './symbols.js?v=1797670188';
-import { load, save } from './store.js?v=1797670188';
-import { Market } from './engine.js?v=1797670188';
-import { makeFeed } from './feeds.js?v=1797670188';
-import { Chart } from './chart.js?v=1797670188';
-import { Ladder } from './dom.js?v=1797670188';
-import { HeatLayer } from './heat.js?v=1797670188';
-import { RECORDED, newCode, pullSettings, pushSettings } from './server.js?v=1797670188';
-import { BUILTIN_STUDIES, STUDY_MAP, registerCustom, unregisterCustom, CUSTOM_TEMPLATE, sessionStart } from './studies.js?v=1797670188';
+import { BUILTIN, TIMEFRAMES, customSymbol, autoRow } from './symbols.js?v=1797672935';
+import { load, save } from './store.js?v=1797672935';
+import { Market } from './engine.js?v=1797672935';
+import { makeFeed } from './feeds.js?v=1797672935';
+import { Chart } from './chart.js?v=1797672935';
+import { Ladder } from './dom.js?v=1797672935';
+import { HeatLayer } from './heat.js?v=1797672935';
+import { RECORDED, newCode, pullSettings, pushSettings } from './server.js?v=1797672935';
+import { applyTheme, DEFAULT_COLORS } from './theme.js?v=1797672935';
+import { BUILTIN_STUDIES, STUDY_MAP, registerCustom, unregisterCustom, CUSTOM_TEMPLATE, sessionStart } from './studies.js?v=1797672935';
 
 const $ = id => document.getElementById(id);
 const uid = () => Math.random().toString(36).slice(2, 9);
-const phoneQ = matchMedia('(max-width:760px)');
-const DEFAULT_SET = { style: 'auto', histSpot: 3, histFut: 1, heatPct: 1.5, heatSec: 1, imbRatio: 3, domRows: 1, lowPower: false, rightBars: 8, legend: true, per: {}, customSyms: [] };
+const phoneQ = matchMedia('(max-width:760px)'), darkQ = matchMedia('(prefers-color-scheme: dark)');
+const DEFAULT_SET = { theme: 'dark', colors: { dark: {}, light: {} }, setTab: 'style', style: 'auto', histSpot: 3, histFut: 1, heatPct: 1.5, heatSec: 1, imbRatio: 3, domRows: 1, lowPower: false, rightBars: 8, legend: true, per: {}, customSyms: [] };
 const mk = (id, p = {}) => ({ uid: uid(), id, on: true, p: { ...STUDY_MAP[id].def, ...p } });
 const DEFAULT_LAYOUTS = () => ({
   desk: [mk('heatmap'), mk('vprofile'), mk('hvn'), mk('optwalls'), mk('vwap'), mk('bubbles'), mk('trend'), mk('volume'), mk('delta'), mk('cvd'), mk('domination')],
@@ -20,27 +21,6 @@ const DEFAULT_LAYOUTS = () => ({
 const TF_MAIN = [6e4, 3e5, 9e5, 36e5, 144e5];
 const STYLES = [['auto', 'Auto'], ['candles', 'Candles'], ['cluster', 'Cluster'], ['footprint', 'Footprint'], ['none', 'Heat']];
 const tfName = ms => (TIMEFRAMES.find(t => t[1] === ms) || ['?'])[0];
-
-// ------------------------------------------------------------ split-flap tile
-class Flap {
-  constructor(el) { this.el = el; this.text = null; this.cls = ''; }
-  set(text, cls = '') {
-    if (cls !== this.cls) { this.el.className = 'flap ' + cls; this.cls = cls; }
-    if (text === this.text) return;
-    const chars = [...text], narrow = c => c === '.' || c === ',' || c === ' ';
-    if (!this.text || [...this.text].length !== chars.length) {
-      this.el.innerHTML = '';
-      for (const c of chars) { const d = document.createElement('span'); d.className = 'cell' + (narrow(c) ? ' narrow' : ''); const s = document.createElement('span'); s.textContent = c; d.appendChild(s); this.el.appendChild(d); }
-    } else {
-      chars.forEach((c, i) => {
-        const cell = this.el.children[i], s = cell.firstChild; if (s.textContent === c) return;
-        cell.classList.remove('go'); void cell.offsetWidth; cell.classList.add('go');
-        setTimeout(() => { s.textContent = c; cell.className = 'cell go' + (narrow(c) ? ' narrow' : ''); }, 80);
-      });
-    }
-    this.text = text;
-  }
-}
 
 class App {
   constructor() {
@@ -54,8 +34,13 @@ class App {
     this.syncedAt = load('syncedAt', 0); this.syncState = '';
     this.tf = load('tf', 6e4); this.symId = new URLSearchParams(location.search).get('sym') || load('sym', 'BTC-SPOT');
     this.qtyDp = 2;
-    this.flaps = { last: new Flap($('tLast')), buy: new Flap($('tBuy')), trend: new Flap($('tTrend')) };
+    this.vals = { last: $('tLast'), buy: $('tBuy'), trend: $('tTrend') };
     this.chart = new Chart($('chart'), this); this.ladder = new Ladder($('dom'), this);
+    this.look();
+    darkQ.addEventListener('change', () => { if (this.set.theme === 'system') this.look(); });
+    // the header floats over the chart; keep the price area below it
+    const fit = () => { const t = $('top').getBoundingClientRect(), mn = document.querySelector('main').getBoundingClientRect(), inset = Math.max(0, Math.round(t.bottom - mn.top + 6)); if (inset !== this.chart.topInset) { this.chart.topInset = inset; document.documentElement.style.setProperty('--inset', inset + 'px'); this.chart.invalidate(); } };
+    new ResizeObserver(fit).observe($('top')); addEventListener('resize', fit); fit();
     this.ui(); this.switchSymbol(this.symId);
     phoneQ.addEventListener('change', () => { this.chart.cache.clear(); this.renderTop(); this.chart.invalidate(); });
     setInterval(() => this.everySecond(), 1000);
@@ -65,7 +50,7 @@ class App {
       this.ensureHeat(); m.sampleHeat(this.set.heatPct / 100, this.phone ? 1800 : 7200); this.chart.invalidate();
     }, 250);
     setInterval(() => { if (!$('dom').hidden) this.ladder.draw(); }, 200);
-    setInterval(() => this.header(), 500);
+    setInterval(() => this.header(), 250);
     setInterval(() => this.trendTick(), 2000);
     setInterval(() => { if (!document.hidden) this.pull(); }, 30000);
     document.addEventListener('visibilitychange', () => { if (document.hidden) return; this.pull(); if (this.market && !this.market.connected) this.switchSymbol(this.symId); });
@@ -123,7 +108,7 @@ class App {
     this.clean(); save('settings', this.set); save('layouts', this.layouts); save('customs', this.customs);
     const m = this.market, nr = this.per(this.symId).row; if (m && nr && nr !== oldRow) m.setRow(nr);
     if (m) m.set = this.per(this.symId);
-    this.chart.cache.clear(); this.renderTop(); this.chart.invalidate();
+    this.chart.cache.clear(); this.look(); this.renderTop(); this.chart.invalidate();
     if ($('dInd').open) this.renderInd();
   }
 
@@ -165,19 +150,31 @@ class App {
     try { const B = m.bars.slice(-800), r = STUDY_MAP.trend.calc(B, STUDY_MAP.trend.def, { tf: m.tf }); this.trendNow = { score: r.score[B.length - 1], adx: r.adx[B.length - 1] }; } catch { this.trendNow = null; }
   }
 
+  // ------------------------------------------------------------ theme (dark / light) and the user's colours
+  look() {
+    const mode = this.set.theme === 'system' ? (darkQ.matches ? 'dark' : 'light') : this.set.theme === 'light' ? 'light' : 'dark';
+    const cs = (this.set.colors || {})[mode] || {};
+    const T = applyTheme(mode, cs);
+    const r = document.documentElement; r.dataset.theme = mode;
+    r.style.setProperty('--up', T.up); r.style.setProperty('--down', T.dn); r.style.setProperty('--chart-bg', T.bg);
+    document.querySelector('meta[name=theme-color]').content = T.bg;
+    this.chart.invalidate(); if (!$('dom').hidden) this.ladder.draw();
+  }
+  val(el, text, cls = '') { if (el.textContent !== text) el.textContent = text; const c = 'tv ' + cls; if (el.className !== c) el.className = c; }
+
   // ------------------------------------------------------------ header
   header() {
     const m = this.market; if (!m) return;
     const st = $('status'), txt = m.histNote && /Loading/.test(m.histNote) ? m.histNote : m.status;
     st.className = m.connected ? 'ok' : /Cannot|said|error|unreach/i.test(m.status) ? 'bad' : ''; st.querySelector('b').textContent = txt; st.title = txt;
     const L = m.bars[m.bars.length - 1];
-    if (L) this.flaps.last.set(L.c.toLocaleString('en-US', { minimumFractionDigits: m.sym.dp, maximumFractionDigits: m.sym.dp }), L.c >= L.o ? 'up' : 'down');
-    else this.flaps.last.set('------');
+    if (L) this.val(this.vals.last, L.c.toLocaleString('en-US', { minimumFractionDigits: m.sym.dp, maximumFractionDigits: m.sym.dp }), L.c >= L.o ? 'up' : 'down');
+    else this.val(this.vals.last, '–');
     const d = m.domination(60), pct = Math.round(d.pct * 100);
-    this.flaps.buy.set(d.b + d.s > 0 ? `${String(pct).padStart(2, ' ')}%` : '--%', d.b + d.s === 0 ? '' : pct >= 55 ? 'up' : pct <= 45 ? 'down' : '');
+    this.val(this.vals.buy, d.b + d.s > 0 ? `${pct}%` : '–', d.b + d.s === 0 ? '' : pct >= 55 ? 'up' : pct <= 45 ? 'down' : '');
     const tn = this.trendNow;
-    if (tn && Number.isFinite(tn.score)) { const s = Math.round(tn.score), w = s > 25 ? 'UP' : s < -25 ? 'DOWN' : 'FLAT'; this.flaps.trend.set(`${w} ${s >= 0 ? '+' : '-'}${String(Math.abs(s)).padStart(2, '0')}`, s > 25 ? 'up' : s < -25 ? 'down' : 'amber'); }
-    else this.flaps.trend.set('-- --');
+    if (tn && Number.isFinite(tn.score)) { const s = Math.round(tn.score), w = s > 25 ? 'Up' : s < -25 ? 'Down' : 'Flat'; this.val(this.vals.trend, `${w} ${s >= 0 ? '+' : '−'}${Math.abs(s)}`, s > 25 ? 'up' : s < -25 ? 'down' : 'flat'); }
+    else this.val(this.vals.trend, '–');
     const ban = $('banner'), s = m.sym; let msg = '';
     if (s.standIn) msg = `<b>Stand-in</b>${s.venue === 'hyperliquid' ? 'Hyperliquid' : 'Binance'} order flow, not CME ${s.standIn}. Price follows ${s.standIn}; volume and big trades come from a smaller crowd.`;
     const note = m.srvNote || (m.histNote && !/Loading/.test(m.histNote) ? m.histNote : '');
@@ -229,7 +226,7 @@ class App {
   ui() {
     $('mkt').onclick = () => this.marketMenu();
     $('bDom').onclick = () => { const d = $('dom'); d.hidden = !d.hidden; $('bDom').classList.toggle('on', !d.hidden); this.chart.invalidate(); };
-    $('bInd').onclick = () => { this.renderInd(); $('dInd').showModal(); };
+    $('bInd').onclick = () => { this.renderInd(); $('dInd').showModal(); $('dInd').focus(); };
     $('bSet').onclick = () => this.openSettings(false);
     for (const d of document.querySelectorAll('dialog')) {
       d.querySelector('[data-close]').onclick = () => d.close();
@@ -326,59 +323,126 @@ class App {
     unregisterCustom(c.id); this.saveAll(); $('dCode').close(); this.renderInd(); this.chart.invalidate();
   }
 
-  // ------------------------------------------------------------ settings
+  // ------------------------------------------------------------ settings (one sheet, five sections)
   syncNote() { const n = document.getElementById('syncNote'); if (n) { n.textContent = this.syncState || 'Checking…'; n.className = /Could not/.test(this.syncState) ? 'note-bad' : 'note-ok'; } }
   openSettings(addFocus) {
-    const b = $('setBody'), m = this.market, per = this.per(m.sym.id); b.innerHTML = '';
-    const sec = (t, p) => { const h = document.createElement('h3'); h.textContent = t; b.appendChild(h); if (p) { const x = document.createElement('p'); x.textContent = p; b.appendChild(x); } const g = document.createElement('div'); g.className = 'prm'; b.appendChild(g); return g; };
-    const srvRow = RECORDED.has(m.sym.id) ? m.sym.row : 0;
-    let g = sec(`${m.sym.short.replace('*', '')} · this market`, srvRow ? `Row size is the price step for footprint, profile, heatmap and the ladder. Recorded history uses ${srvRow}, so the row size snaps to a multiple of it.` : 'Row size is the price step for footprint, profile, heatmap and the ladder.');
-    const rowEl = this.param(g, { label: 'Row size (price)', min: srvRow || 0.0001, step: srvRow || 'any' }, { row: m.row }, 'row');
-    rowEl.onchange = () => { let v = +rowEl.value; if (!(v > 0)) return; if (srvRow) v = Math.max(1, Math.round(v / srvRow)) * srvRow; rowEl.value = v; per.row = v; m.setRow(v); this.chart.cache.clear(); this.saveAll(); this.chart.invalidate(); };
-    const bigEl = this.param(g, { label: 'Big trade size (US$)', min: 1000, step: 1000 }, { big: per.big || m.sym.big }, 'big');
-    bigEl.onchange = () => { const v = +bigEl.value; if (v > 0) { per.big = v; m.set = per; this.saveAll(); this.feed.setTf(); this.chart.invalidate(); } };
-
-    sec('Sync between devices', 'Your indicators and settings are saved to your own server. To use the same setup on another device, open this link there once, or paste the code into the box below on that device.');
-    const code = document.createElement('div'); code.className = 'code'; code.textContent = this.code; b.appendChild(code);
-    const row = document.createElement('div'); row.className = 'row';
-    const copy = document.createElement('button'); copy.textContent = 'Copy link for another device';
-    copy.onclick = async () => { const link = `${location.origin}${location.pathname}#sync=${this.code}`; try { await navigator.clipboard.writeText(link); copy.textContent = 'Link copied'; } catch { prompt('Copy this link:', link); } };
-    row.appendChild(copy); b.appendChild(row);
-    const row2 = document.createElement('div'); row2.className = 'row';
-    const inp = document.createElement('input'); inp.placeholder = 'Paste a code from your other device'; inp.setAttribute('aria-label', 'Sync code');
-    const use = document.createElement('button'); use.textContent = 'Use code';
-    use.onclick = async () => { const v = inp.value.trim().replace(/^.*#sync=/, ''); if (v.length < 24) { inp.focus(); this.syncState = 'That code is too short. It should be 36 characters.'; this.syncNote(); return; } this.code = v; save('sync', v); this.syncedAt = 0; await this.pull(); code.textContent = v; inp.value = ''; };
-    row2.append(inp, use); b.appendChild(row2);
-    const note = document.createElement('p'); note.id = 'syncNote'; b.appendChild(note); this.syncNote();
-
-    g = sec('Data', 'BTC, gold, Nasdaq and S&P load their order flow history from your server. History hours apply to markets you add yourself (Binance only).');
-    this.param(g, { label: 'History hours, spot', min: 0, max: 24, step: 0.5 }, this.set, 'histSpot');
-    this.param(g, { label: 'History hours, futures', min: 0, max: 12, step: 0.5 }, this.set, 'histFut');
-    this.param(g, { label: 'Heatmap range (± % of price)', min: 0.2, max: 3, step: 0.1 }, this.set, 'heatPct');
-    this.param(g, { label: 'Heatmap snapshot (seconds)', min: 0.5, max: 10, step: 0.5 }, this.set, 'heatSec');
-    g = sec('Display');
-    this.param(g, { label: 'Footprint imbalance ratio', min: 1.5, max: 10, step: 0.5 }, this.set, 'imbRatio');
-    this.param(g, { label: 'Ladder rows merged', min: 1, max: 50 }, this.set, 'domRows');
-    this.param(g, { label: 'Empty bars on the right', min: 0, max: 200 }, this.set, 'rightBars');
-    this.param(g, { label: 'Indicator names on chart' }, this.set, 'legend');
-    this.param(g, { label: 'Battery saver (fewer live redraws)' }, this.set, 'lowPower');
-
-    g = sec('Add a market', 'Any Binance spot or futures symbol (ETHUSDT, SOLUSDT…) or Hyperliquid coin (ETH, xyz:GOLD, xyz:TSLA). Added markets have no recorded history.');
-    const ven = document.createElement('select'); for (const [v, n] of [['binance-spot', 'Binance Spot'], ['binance-futures', 'Binance Futures'], ['hyperliquid', 'Hyperliquid']]) ven.add(new Option(n, v));
-    const codeIn = document.createElement('input'); codeIn.placeholder = 'Symbol, e.g. ETHUSDT'; codeIn.setAttribute('aria-label', 'Symbol');
-    g.append(ven, codeIn);
-    const add = document.createElement('button'); add.textContent = 'Add market'; add.className = 'primary full'; b.appendChild(add);
-    add.onclick = () => { if (!codeIn.value.trim()) { codeIn.focus(); return; } const s = customSymbol(ven.value, codeIn.value); if (!this.set.customSyms.some(x => x.id === s.id)) this.set.customSyms.push(s); this.saveAll(); $('dSet').close(); this.switchSymbol(s.id); };
-    if (this.set.customSyms.length) {
-      g = sec('Your added markets');
-      for (const s of this.set.customSyms) { const l = document.createElement('label'); l.textContent = s.label; const x = document.createElement('button'); x.className = 'ghost'; x.textContent = 'Remove'; x.onclick = () => { this.set.customSyms = this.set.customSyms.filter(y => y.id !== s.id); this.saveAll(); if (this.symId === s.id) this.switchSymbol(BUILTIN[0].id); this.openSettings(false); }; g.append(l, x); }
+    if (addFocus) this.set.setTab = 'exchange';
+    this.renderSettings();
+    if (!$('dSet').open) { $('dSet').showModal(); $('dSet').focus(); }
+    if (addFocus) document.getElementById('addCode')?.focus();
+  }
+  renderSettings() {
+    const TABS = [['style', 'Style'], ['market', 'This market'], ['data', 'Data'], ['exchange', 'Exchange'], ['sync', 'Sync']];
+    const tab = TABS.some(t => t[0] === this.set.setTab) ? this.set.setTab : 'style';
+    const tabs = $('setTabs'); tabs.innerHTML = '';
+    for (const [k, n] of TABS) {
+      const b = document.createElement('button'); b.textContent = n; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', k === tab);
+      b.onclick = () => { this.set.setTab = k; save('settings', this.set); this.renderSettings(); };
+      tabs.appendChild(b);
     }
-    g = sec('Reset');
-    const rs = document.createElement('button'); rs.className = 'ghost'; rs.textContent = `Reset ${this.phone ? 'phone' : 'desk'} layout`;
-    rs.onclick = () => { this.layouts[this.mode] = DEFAULT_LAYOUTS()[this.mode]; this.ensureHeat(); this.saveAll(); this.chart.invalidate(); $('dSet').close(); };
-    g.append(document.createElement('span'), rs);
-    const tail = document.createElement('p'); tail.textContent = 'Heatmap and history-hour changes apply when you switch market or reopen the app.'; b.appendChild(tail);
-    $('dSet').showModal(); if (addFocus) codeIn.focus();
+    const b = $('setBody'); b.innerHTML = ''; b.scrollTop = 0;
+    const group = (title, note) => {
+      const box = document.createElement('section'); box.className = 'grp';
+      if (title) { const h = document.createElement('h3'); h.textContent = title; box.appendChild(h); }
+      const g = document.createElement('div'); g.className = 'prm'; box.appendChild(g);
+      if (note) { const x = document.createElement('p'); x.textContent = note; box.appendChild(x); }
+      b.appendChild(box); return g;
+    };
+    const redraw = () => { this.chart.cache.clear(); this.chart.invalidate(); };
+    const m = this.market, per = this.per(m.sym.id);
+
+    if (tab === 'style') {
+      let g = group('Appearance');
+      const lab = document.createElement('label'); lab.textContent = 'Theme'; g.appendChild(lab);
+      const seg = document.createElement('div'); seg.className = 'seg mini'; seg.setAttribute('role', 'radiogroup');
+      for (const [v, n] of [['dark', 'Dark'], ['light', 'Light'], ['system', 'Auto']]) {
+        const x = document.createElement('button'); x.textContent = n; x.setAttribute('role', 'radio'); x.setAttribute('aria-checked', this.set.theme === v);
+        x.onclick = () => { this.set.theme = v; this.look(); this.saveAll(); this.renderSettings(); }; seg.appendChild(x);
+      }
+      g.appendChild(seg);
+      const mode = document.documentElement.dataset.theme || 'dark';
+      this.set.colors = this.set.colors || {}; const cs = this.set.colors[mode] || (this.set.colors[mode] = {});
+      const def = DEFAULT_COLORS[mode];
+      for (const [k, n] of [['up', 'Buy colour (up bars, buy bubbles)'], ['dn', 'Sell colour (down bars, sell bubbles)'], ['bg', 'Chart background']]) {
+        const l = document.createElement('label'); l.textContent = n; g.appendChild(l);
+        const el = document.createElement('input'); el.type = 'color'; el.value = cs[k] || def[k]; el.setAttribute('aria-label', n);
+        el.oninput = () => { cs[k] = el.value; this.look(); };
+        el.onchange = () => { cs[k] = el.value; this.look(); this.saveAll(); };
+        g.appendChild(el);
+      }
+      const rc = document.createElement('button'); rc.className = 'ghost'; rc.textContent = 'Reset colours';
+      rc.onclick = () => { this.set.colors[mode] = {}; this.look(); this.saveAll(); this.renderSettings(); };
+      g.append(document.createElement('span'), rc);
+      const note = document.createElement('p'); note.textContent = `Colours are kept separately for the ${mode} theme. Bars, bubbles, the volume profile, delta and the ladder all use the same buy and sell colours.`; g.parentNode.appendChild(note);
+
+      g = group('Chart');
+      const sl = document.createElement('label'); sl.textContent = 'Chart type'; g.appendChild(sl);
+      const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Chart type');
+      for (const [v, n] of STYLES) sel.add(new Option(n === 'Heat' ? 'Heatmap only' : n, v));
+      sel.value = this.set.style || 'auto'; sel.onchange = () => { this.set.style = sel.value; this.saveAll(); this.renderTop(); this.chart.invalidate(); }; g.appendChild(sel);
+      const rb = this.param(g, { label: 'Empty space on the right (bars)', min: 0, max: 300 }, this.set, 'rightBars');
+      rb.addEventListener('change', () => { this.chart.reset(); });
+      this.param(g, { label: 'Footprint imbalance ratio', min: 1.5, max: 10, step: 0.5 }, this.set, 'imbRatio');
+      this.param(g, { label: 'Ladder rows merged', min: 1, max: 50 }, this.set, 'domRows');
+      this.param(g, { label: 'Indicator names on chart' }, this.set, 'legend');
+      this.param(g, { label: 'Battery saver (fewer live redraws)' }, this.set, 'lowPower');
+      const tip = document.createElement('p'); tip.textContent = 'Tip: drag the chart to the left to leave more room on the right. The chart keeps that room while new bars come in. Double-click (or double-tap) the chart to reset.'; g.parentNode.appendChild(tip);
+
+      g = group('Layout');
+      const rs = document.createElement('button'); rs.className = 'ghost'; rs.textContent = `Reset ${this.phone ? 'phone' : 'desk'} layout`;
+      rs.onclick = () => { if (!confirm(`Put the ${this.phone ? 'phone' : 'desk'} indicators back to the default set?`)) return; this.layouts[this.mode] = DEFAULT_LAYOUTS()[this.mode]; this.ensureHeat(); this.saveAll(); redraw(); $('dSet').close(); };
+      g.append(document.createElement('span'), rs);
+    }
+
+    if (tab === 'market') {
+      const srvRow = RECORDED.has(m.sym.id) ? m.sym.row : 0;
+      const g = group(m.sym.label || m.sym.short, srvRow ? `Row size is the price step for footprint, profile, heatmap and the ladder. Recorded history uses ${srvRow}, so the row size snaps to a multiple of it.` : 'Row size is the price step for footprint, profile, heatmap and the ladder.');
+      const rowEl = this.param(g, { label: 'Row size (price)', min: srvRow || 0.0001, step: srvRow || 'any' }, { row: m.row }, 'row');
+      rowEl.onchange = () => { let v = +rowEl.value; if (!(v > 0)) return; if (srvRow) v = Math.max(1, Math.round(v / srvRow)) * srvRow; rowEl.value = v; per.row = v; m.setRow(v); redraw(); this.saveAll(); };
+      const bigEl = this.param(g, { label: 'Big trade size (US$)', min: 1000, step: 1000 }, { big: per.big || m.sym.big }, 'big');
+      bigEl.onchange = () => { const v = +bigEl.value; if (v > 0) { per.big = v; m.set = per; this.saveAll(); this.feed.setTf(); this.chart.invalidate(); } };
+      if (m.sym.standIn) { const x = document.createElement('p'); x.textContent = `This is a stand-in, not CME ${m.sym.standIn}. Its price follows ${m.sym.standIn}, but volume and big trades come from a smaller crowd.`; g.parentNode.appendChild(x); }
+    }
+
+    if (tab === 'data') {
+      const g = group('History and heatmap', 'BTC, gold, Nasdaq and S&P load their order flow history from your server. History hours apply to markets you add yourself (Binance only). Heatmap and history changes apply when you switch market or reopen the app.');
+      this.param(g, { label: 'History hours, spot', min: 0, max: 24, step: 0.5 }, this.set, 'histSpot');
+      this.param(g, { label: 'History hours, futures', min: 0, max: 12, step: 0.5 }, this.set, 'histFut');
+      this.param(g, { label: 'Heatmap range (± % of price)', min: 0.2, max: 3, step: 0.1 }, this.set, 'heatPct');
+      this.param(g, { label: 'Heatmap snapshot (seconds)', min: 0.5, max: 10, step: 0.5 }, this.set, 'heatSec');
+    }
+
+    if (tab === 'exchange') {
+      let g = group('Where the data comes from');
+      for (const [n, v] of [['BTC', 'Binance spot and futures'], ['Gold', 'Binance XAUUSDT futures (stand-in)'], ['Nasdaq, S&P', 'Hyperliquid XYZ100 / SP500 (stand-ins)'], ['Options walls', 'Deribit (about 8 hours late)']]) { const a = document.createElement('label'); a.textContent = n; const c = document.createElement('span'); c.className = 'val'; c.textContent = v; g.append(a, c); }
+      g = group('Add a market', 'Any Binance spot or futures symbol (ETHUSDT, SOLUSDT…) or Hyperliquid coin (ETH, xyz:GOLD, xyz:TSLA). Added markets have no recorded history.');
+      const vl = document.createElement('label'); vl.textContent = 'Exchange'; g.appendChild(vl);
+      const ven = document.createElement('select'); ven.setAttribute('aria-label', 'Exchange'); for (const [v, n] of [['binance-spot', 'Binance Spot'], ['binance-futures', 'Binance Futures'], ['hyperliquid', 'Hyperliquid']]) ven.add(new Option(n, v)); g.appendChild(ven);
+      const cl = document.createElement('label'); cl.textContent = 'Symbol'; g.appendChild(cl);
+      const codeIn = document.createElement('input'); codeIn.id = 'addCode'; codeIn.placeholder = 'e.g. ETHUSDT'; codeIn.setAttribute('aria-label', 'Symbol'); g.appendChild(codeIn);
+      const add = document.createElement('button'); add.textContent = 'Add market'; add.className = 'primary full'; g.parentNode.appendChild(add);
+      add.onclick = () => { if (!codeIn.value.trim()) { codeIn.focus(); return; } const s = customSymbol(ven.value, codeIn.value); if (!this.set.customSyms.some(x => x.id === s.id)) this.set.customSyms.push(s); this.saveAll(); $('dSet').close(); this.switchSymbol(s.id); };
+      if (this.set.customSyms.length) {
+        g = group('Your added markets');
+        for (const s of this.set.customSyms) { const l = document.createElement('label'); l.textContent = s.label; const x = document.createElement('button'); x.className = 'ghost'; x.textContent = 'Remove'; x.onclick = () => { this.set.customSyms = this.set.customSyms.filter(y => y.id !== s.id); this.saveAll(); if (this.symId === s.id) this.switchSymbol(BUILTIN[0].id); this.renderSettings(); }; g.append(l, x); }
+      }
+    }
+
+    if (tab === 'sync') {
+      const g = group('Sync between devices', 'Your indicators and settings are saved to your own server. To use the same setup on another device, open this link there once, or paste the code on that device.');
+      const box = g.parentNode; g.remove();
+      const code = document.createElement('div'); code.className = 'code'; code.textContent = this.code; box.appendChild(code);
+      const row = document.createElement('div'); row.className = 'row';
+      const copy = document.createElement('button'); copy.textContent = 'Copy link for another device';
+      copy.onclick = async () => { const link = `${location.origin}${location.pathname}#sync=${this.code}`; try { await navigator.clipboard.writeText(link); copy.textContent = 'Link copied'; } catch { prompt('Copy this link:', link); } };
+      row.appendChild(copy); box.appendChild(row);
+      const row2 = document.createElement('div'); row2.className = 'row';
+      const inp = document.createElement('input'); inp.placeholder = 'Paste a code from your other device'; inp.setAttribute('aria-label', 'Sync code');
+      const use = document.createElement('button'); use.textContent = 'Use code';
+      use.onclick = async () => { const v = inp.value.trim().replace(/^.*#sync=/, ''); if (v.length < 24) { inp.focus(); this.syncState = 'That code is too short. It should be 36 characters.'; this.syncNote(); return; } this.code = v; save('sync', v); this.syncedAt = 0; await this.pull(); code.textContent = v; inp.value = ''; };
+      row2.append(inp, use); box.appendChild(row2);
+      const note = document.createElement('p'); note.id = 'syncNote'; box.appendChild(note); this.syncNote();
+    }
   }
 }
 
