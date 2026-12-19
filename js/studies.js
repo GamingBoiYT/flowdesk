@@ -1,6 +1,6 @@
 // Every chart study: order flow tools, classic indicators, and user-written ones.
 // calc(bars, params, env) -> result (cached by the chart); draw(env, result, params) paints it.
-import * as ta from './ta.js?v=1797668019';
+import * as ta from './ta.js?v=1797670106';
 const { isN, col, clamp } = ta;
 
 // ------------------------------------------------------------------ drawing helpers
@@ -395,6 +395,61 @@ const oi = {
   draw(env, r) { stepLine(env, r.v, '#c39bff', 1.5); }, info: (r, i) => r.note || fx(r.v[i]),
 };
 
+
+// BTC options walls from Deribit (free public data; Deribit reports open interest about 8 hours late).
+// Call wall = strike with the most open call contracts, put wall = the most open put contracts, for the chosen expiry.
+const OPT = { at: 0, busy: false, rows: null, err: null };
+try { const c = JSON.parse(localStorage.getItem('ofp.v1.optwalls') || 'null'); if (c && c.rows) Object.assign(OPT, { at: c.at, rows: c.rows }); } catch {}
+const MON = { JAN: 0, FEB: 1, MAR: 2, APR: 3, MAY: 4, JUN: 5, JUL: 6, AUG: 7, SEP: 8, OCT: 9, NOV: 10, DEC: 11 };
+function optExpiry(code) { const m = /^(\d{1,2})([A-Z]{3})(\d{2})$/.exec(code); return m ? Date.UTC(2000 + +m[3], MON[m[2]], +m[1], 8) : NaN; }
+function optFetch(onDone) {
+  if (OPT.busy || Date.now() - OPT.at < 15 * 6e4) return;
+  OPT.busy = true;
+  fetch('https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=BTC&kind=option')
+    .then(r => r.json()).then(j => {
+      if (!j || !Array.isArray(j.result)) throw new Error('bad reply');
+      OPT.rows = j.result.map(x => { const [, e, k, cp] = x.instrument_name.split('-'); return [e, +k, cp, x.open_interest]; }).filter(x => x[3] > 0);
+      OPT.at = Date.now(); OPT.err = null;
+      try { localStorage.setItem('ofp.v1.optwalls', JSON.stringify({ at: OPT.at, rows: OPT.rows })); } catch {}
+      onDone();
+    }).catch(e => { OPT.err = String(e.message || e); OPT.at = Date.now() - 13 * 6e4; }) // retry in ~2 minutes
+    .finally(() => { OPT.busy = false; });
+}
+const optwalls = {
+  id: 'optwalls', name: 'Options Walls (BTC)', group: 'Levels', pane: 'main', layer: 'under',
+  def: { expiry: 'weekly', count: 1 },
+  schema: { expiry: { label: 'Expiry', opts: ['weekly', 'next weekly', 'all'] }, count: { label: 'Walls per side', min: 1, max: 3, step: 1 } },
+  draw(env, _r, p) {
+    const { g, ch, m, pane } = env;
+    if (!/BTC/.test(m.sym.code || '')) return;
+    optFetch(() => { m.version++; m.onChange && m.onChange('bars'); });
+    if (!OPT.rows) return;
+    // Weekly options expire on Fridays at 08:00 UTC; pick the nearest (or the one after) that hasn't expired.
+    const now = Date.now(), fr = [...new Set(OPT.rows.map(x => x[0]))].map(e => [e, optExpiry(e)]).filter(([, t]) => t > now && new Date(t).getUTCDay() === 5).sort((a, b) => a[1] - b[1]);
+    const pick = p.expiry === 'all' ? null : (fr[p.expiry === 'next weekly' ? 1 : 0] || fr[0]);
+    if (p.expiry !== 'all' && !pick) return;
+    const calls = new Map(), puts = new Map();
+    for (const [e, k, cp, oi] of OPT.rows) { if (pick && e !== pick[0]) continue; const M = cp === 'C' ? calls : puts; M.set(k, (M.get(k) || 0) + oi); }
+    const top = M => [...M.entries()].sort((a, b) => b[1] - a[1]).slice(0, p.count);
+    const tag = pick ? new Date(pick[1]).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : 'all expiries';
+    const lines = [...top(calls).map(([k, v], i) => [k, v, i, 'CALL WALL', '229,87,77']), ...top(puts).map(([k, v], i) => [k, v, i, 'PUT WALL', '61,187,138'])];
+    let upN = 0, dnN = 0; const topY = pane.top + 10, botY = pane.top + pane.h - 10;
+    g.font = MONO10; g.textBaseline = 'middle'; g.textAlign = 'left';
+    for (const [k, v, i, name, rgb] of lines) {
+      const a = i === 0 ? 0.9 : 0.5, y = Math.round(pane.y(k)) + 0.5;
+      if (y >= pane.top && y <= pane.top + pane.h) {
+        g.strokeStyle = `rgba(${rgb},${a})`; g.lineWidth = i === 0 ? 1.6 : 1; g.setLineDash(i === 0 ? [] : [6, 4]);
+        g.beginPath(); g.moveTo(0, y); g.lineTo(ch.pw, y); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
+      }
+      let yy = y, t = `${name}${i ? ' ' + (i + 1) : ''} ${ch.fmt(k, 0)} · ${tag} · ${fx(v, 0)} BTC`;
+      if (y < topY) { yy = topY + 18 * upN++; t = '▲ ' + t; } else if (y > botY) { yy = botY - 18 * dnN++; t = '▼ ' + t; }
+      const w = g.measureText(t).width + 10;
+      g.fillStyle = 'rgba(14,14,13,.85)'; g.fillRect(4, yy - 8, w, 16); g.fillStyle = `rgba(${rgb},${Math.max(a, 0.75)})`; g.fillText(t, 9, yy);
+    }
+  },
+  info: () => '',
+};
+
 // developing point of control for each day
 const dpoc = {
   id: 'dpoc', heavy: true, name: 'Developing POC', group: 'Order flow', pane: 'main', def: { color: '#F2B53A' }, schema: { color: { label: 'Color', type: 'color' } },
@@ -580,7 +635,7 @@ export const BUILTIN_STUDIES = [
   volume, delta, deltaPct, cvd, domination, bigflow, trades, oi,
   vwapS, ma('ema', 'EMA', ta.ema), ma('sma', 'SMA', ta.sma), ma('wma', 'WMA', ta.wma), ma('hma', 'Hull MA', ta.hma),
   bb, keltner, donchian, supertrendS, psarS, ichimoku, linregS,
-  pivots, prevday, ib, sessionHL, ...SUBS,
+  pivots, prevday, ib, sessionHL, optwalls, ...SUBS,
 ];
 export const STUDY_MAP = Object.fromEntries(BUILTIN_STUDIES.map(s => [s.id, s]));
 

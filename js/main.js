@@ -1,12 +1,12 @@
-import { BUILTIN, TIMEFRAMES, customSymbol, autoRow } from './symbols.js?v=1797668019';
-import { load, save } from './store.js?v=1797668019';
-import { Market } from './engine.js?v=1797668019';
-import { makeFeed } from './feeds.js?v=1797668019';
-import { Chart } from './chart.js?v=1797668019';
-import { Ladder } from './dom.js?v=1797668019';
-import { HeatLayer } from './heat.js?v=1797668019';
-import { RECORDED, newCode, pullSettings, pushSettings } from './server.js?v=1797668019';
-import { BUILTIN_STUDIES, STUDY_MAP, registerCustom, unregisterCustom, CUSTOM_TEMPLATE, sessionStart } from './studies.js?v=1797668019';
+import { BUILTIN, TIMEFRAMES, customSymbol, autoRow } from './symbols.js?v=1797670106';
+import { load, save } from './store.js?v=1797670106';
+import { Market } from './engine.js?v=1797670106';
+import { makeFeed } from './feeds.js?v=1797670106';
+import { Chart } from './chart.js?v=1797670106';
+import { Ladder } from './dom.js?v=1797670106';
+import { HeatLayer } from './heat.js?v=1797670106';
+import { RECORDED, newCode, pullSettings, pushSettings } from './server.js?v=1797670106';
+import { BUILTIN_STUDIES, STUDY_MAP, registerCustom, unregisterCustom, CUSTOM_TEMPLATE, sessionStart } from './studies.js?v=1797670106';
 
 const $ = id => document.getElementById(id);
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -14,8 +14,8 @@ const phoneQ = matchMedia('(max-width:760px)');
 const DEFAULT_SET = { style: 'auto', histSpot: 3, histFut: 1, heatPct: 1.5, heatSec: 1, imbRatio: 3, domRows: 1, lowPower: false, rightBars: 8, legend: true, per: {}, customSyms: [] };
 const mk = (id, p = {}) => ({ uid: uid(), id, on: true, p: { ...STUDY_MAP[id].def, ...p } });
 const DEFAULT_LAYOUTS = () => ({
-  desk: [mk('heatmap'), mk('vprofile'), mk('hvn'), mk('vwap'), mk('bubbles'), mk('trend'), mk('volume'), mk('delta'), mk('cvd'), mk('domination')],
-  phone: [mk('vprofile', { width: 30 }), mk('hvn'), mk('bubbles')],
+  desk: [mk('heatmap'), mk('vprofile'), mk('hvn'), mk('optwalls'), mk('vwap'), mk('bubbles'), mk('trend'), mk('volume'), mk('delta'), mk('cvd'), mk('domination')],
+  phone: [mk('vprofile', { width: 30 }), mk('hvn'), mk('optwalls'), mk('bubbles')],
 });
 const TF_MAIN = [6e4, 3e5, 9e5, 36e5, 144e5];
 const STYLES = [['auto', 'Auto'], ['candles', 'Candles'], ['cluster', 'Cluster'], ['footprint', 'Footprint'], ['none', 'Heat']];
@@ -83,6 +83,12 @@ class App {
       if (s.id === 'vprofile' && !(s.p && s.p.ver >= 2)) { p.mode = 'session'; p.ver = 2; } // old default was "visible range"
       return { ...s, p };
     });
+    // one-time additions of new indicators to existing layouts (removing one afterwards keeps it removed)
+    const mig = this.set.mig || [];
+    if (!mig.includes('optwalls')) {
+      for (const k of ['desk', 'phone']) if (!this.layouts[k].some(s => s.id === 'optwalls')) { const i = this.layouts[k].findIndex(s => s.id === 'bubbles'); this.layouts[k].splice(i < 0 ? this.layouts[k].length : i, 0, mk('optwalls')); }
+      this.set.mig = [...mig, 'optwalls'];
+    }
   }
   symbols() { return [...BUILTIN.filter(s => s.id !== 'DEMO' || /demo/.test(location.search) || this.symId === 'DEMO'), ...this.set.customSyms]; }
   per(id) { return this.set.per[id] || (this.set.per[id] = {}); }
