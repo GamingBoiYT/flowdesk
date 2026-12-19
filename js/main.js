@@ -1,13 +1,13 @@
-import { BUILTIN, TIMEFRAMES, customSymbol, autoRow } from './symbols.js?v=1797672935';
-import { load, save } from './store.js?v=1797672935';
-import { Market } from './engine.js?v=1797672935';
-import { makeFeed } from './feeds.js?v=1797672935';
-import { Chart } from './chart.js?v=1797672935';
-import { Ladder } from './dom.js?v=1797672935';
-import { HeatLayer } from './heat.js?v=1797672935';
-import { RECORDED, newCode, pullSettings, pushSettings } from './server.js?v=1797672935';
-import { applyTheme, DEFAULT_COLORS } from './theme.js?v=1797672935';
-import { BUILTIN_STUDIES, STUDY_MAP, registerCustom, unregisterCustom, CUSTOM_TEMPLATE, sessionStart } from './studies.js?v=1797672935';
+import { BUILTIN, TIMEFRAMES, customSymbol, autoRow } from './symbols.js?v=1797673042';
+import { load, save } from './store.js?v=1797673042';
+import { Market } from './engine.js?v=1797673042';
+import { makeFeed } from './feeds.js?v=1797673042';
+import { Chart } from './chart.js?v=1797673042';
+import { Ladder } from './dom.js?v=1797673042';
+import { HeatLayer } from './heat.js?v=1797673042';
+import { RECORDED, newCode, pullSettings, pushSettings } from './server.js?v=1797673042';
+import { applyTheme, DEFAULT_COLORS } from './theme.js?v=1797673042';
+import { BUILTIN_STUDIES, STUDY_MAP, registerCustom, unregisterCustom, CUSTOM_TEMPLATE, sessionStart } from './studies.js?v=1797673042';
 
 const $ = id => document.getElementById(id);
 const uid = () => Math.random().toString(36).slice(2, 9);

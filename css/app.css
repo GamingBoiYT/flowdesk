@@ -40,7 +40,7 @@ body{display:flex;flex-direction:column;height:100svh;padding:env(safe-area-inse
 
 /* ---------------------------------------------------------------- header (floats over the chart) */
 #top{position:fixed;z-index:20;top:calc(env(safe-area-inset-top) + 8px);left:calc(env(safe-area-inset-left) + 8px);right:calc(env(safe-area-inset-right) + 8px);border-radius:18px;overflow:hidden}
-.bar{display:flex;align-items:center;gap:10px;padding:7px 10px;min-height:52px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:7px 10px;min-height:52px}
 .spacer{flex:1}
 .mark{display:flex;align-items:flex-end;gap:2px;margin:0 2px 0 4px;height:18px}
 .mark i{display:block;width:3px;background:var(--accent);border-radius:2px}
@@ -77,7 +77,7 @@ button.icon.on{background:var(--fill-2);color:var(--accent)}
 .tv{font:650 16px/1.2 var(--sans);font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
 .tv.up{color:var(--up)}.tv.down{color:var(--down)}.tv.flat{color:var(--amber)}
 
-.tools{display:flex;align-items:center;gap:2px}
+.tools{display:flex;align-items:center;gap:2px;margin-left:auto}
 #status{display:flex;align-items:center;gap:6px;font:590 11.5px var(--sans);color:var(--ink-3);margin-left:6px;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #status i{width:8px;height:8px;border-radius:50%;background:var(--amber);flex:none}
 #status.ok i{background:var(--switch)}
@@ -156,6 +156,10 @@ input[type=color]::-moz-color-swatch{border:none;border-radius:7px}
 #setBody p{color:var(--ink-3);font-size:12px;margin:10px 0 0;line-height:1.5}
 .code{font:600 12px var(--mono);letter-spacing:.03em;background:var(--chart-bg);border-radius:10px;padding:9px 11px;margin-top:10px;word-break:break-all;-webkit-user-select:all;user-select:all}
 .note-ok{color:var(--up)}.note-bad{color:var(--danger)}
+
+/* narrower desktop windows: drop the logo word first, then let the bar wrap onto a second line */
+@media (max-width:1320px) and (min-width:761px){ .mark b{display:none} .tiles{gap:14px} }
+@media (max-width:1120px) and (min-width:761px){ .spacer{flex-basis:100%;height:0} .tiles{margin-right:auto} }
 
 /* ---------------------------------------------------------------- phone */
 .desk-only{}

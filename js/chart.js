@@ -1,7 +1,7 @@
 // Canvas chart: price pane (candles / footprint / cluster), sub-panes, axes, pan & zoom by mouse or touch.
-import { STUDY_MAP } from './studies.js?v=1797672935';
+import { STUDY_MAP } from './studies.js?v=1797673042';
 
-import { T as C, upA, dnA, inkA, bgA } from './theme.js?v=1797672935';
+import { T as C, upA, dnA, inkA, bgA } from './theme.js?v=1797673042';
 const MONO = (px, w = 500) => `${w} ${px}px "Roboto Mono Variable", ui-monospace, Menlo, monospace`;
 const SANS = (px, w = 500) => `${w} ${px}px -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "Inter Variable", system-ui, sans-serif`;
 export const COLORS = C;
